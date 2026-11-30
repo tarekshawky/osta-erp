@@ -119,11 +119,12 @@ export function analyzePage(page: SeoPageInput, ctx: SeoContext): { score: numbe
   }
 
   // --- headings: the hero heading is the page's single H1 ---
-  const heroes = blocks.filter((b) => b.type === "hero" && bi(b.props.heading).en.trim());
+  const isHero = (type: string) => type === "hero" || type === "mascotHero";
+  const heroes = blocks.filter((b) => isHero(b.type) && bi(b.props.heading).en.trim());
   if (heroes.length === 0) add("h1-missing", "warn", "No H1: add a Hero block with a heading so the page has a main title.");
   if (heroes.length > 1) add("h1-multiple", "error", `${heroes.length} Hero blocks have a heading, so the page has ${heroes.length} H1s. Keep one.`);
   const firstHeadingIdx = blocks.findIndex((b) => bi(b.props.heading).en.trim());
-  if (firstHeadingIdx >= 0 && blocks[firstHeadingIdx].type !== "hero" && heroes.length > 0) {
+  if (firstHeadingIdx >= 0 && !isHero(blocks[firstHeadingIdx].type) && heroes.length > 0) {
     add("h1-order", "info", "A section heading (H2) comes before the H1. Put the Hero first so headings read in order.");
   }
 
@@ -132,6 +133,10 @@ export function analyzePage(page: SeoPageInput, ctx: SeoContext): { score: numbe
     if ((b.type === "imageText" || b.type === "image") && b.props.imageUrl) {
       const alt = bi(b.props.imageAlt);
       if (!alt.en.trim() || !alt.ar.trim()) add(`alt-missing-${b.id}`, "warn", `${b.type === "image" ? "An Image" : "An Image + text"} block has an image without alt text in both languages.`);
+    }
+    if (b.type === "mascotHero" && b.props.mascotUrl) {
+      const alt = bi(b.props.mascotAlt);
+      if (!alt.en.trim() || !alt.ar.trim()) add(`alt-missing-${b.id}`, "warn", "The Mascot hero picture has no alt text in both languages.");
     }
     if (b.type === "columns") {
       const imgs = ((b.props.columns as { kind?: string; imageUrl?: string; imageAlt?: unknown }[]) ?? []).filter((c) => c.kind === "image" && c.imageUrl);

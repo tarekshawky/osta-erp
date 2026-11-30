@@ -1,4 +1,5 @@
 import { createBlock, type Block, type BlockType } from "./blocks";
+import { HOME_PRESETS, homePresetProps } from "./homeDesign";
 
 // The "Add block" library: every block an admin can add, grouped in categories, with an icon, a short description and a
 // wireframe for the thumbnail and the preview. Many entries are ready-made presets of one block type (for example a
@@ -44,6 +45,10 @@ const set = (extra: Record<string, unknown>) => (p: Record<string, unknown>) => 
 const btn = (kind: string) => ({ kind, label: { en: "", ar: "" }, url: "" });
 
 export const LIBRARY: LibraryEntry[] = [
+  { id: "mascot-hero", category: "images", name: "Mascot hero (homepage)", description: "The large homepage hero with the OSTA mascot, the featured plan, a service price and the review count.", icon: "Sparkles", type: "mascotHero", wire: { rows: [row("T", "I"), row("p", "b")], tone: "dark" }, keywords: "homepage banner character plan" },
+
+  ...HOME_PRESETS.map((p): LibraryEntry => ({ id: `home-${p.kind}`, category: "dynamic", name: p.name, description: p.description, icon: p.icon, type: "homeSection", wire: { rows: [row("T"), row("c", "c", "c", "c")], tone: "dark" }, patch: () => homePresetProps(p.kind), keywords: "homepage design" })),
+
   // ---- A. Text & content ----
   { id: "simple-text", category: "text", name: "Simple text", description: "A paragraph of plain text.", icon: "Type", type: "richText", wire: { rows: [row("p"), row("p")] },
     patch: set({ body: bi("Write your text here.", "اكتب نصك هنا.") }), keywords: "paragraph" },

@@ -14,9 +14,9 @@ function missingArabic(value: unknown, path = ""): string[] {
 }
 
 describe("page templates", () => {
-  it("has the twenty requested templates with unique ids", () => {
-    expect(PAGE_TEMPLATES).toHaveLength(20);
-    expect(new Set(PAGE_TEMPLATES.map((t) => t.id)).size).toBe(20);
+  it("has the twenty requested templates and the homepage design, with unique ids", () => {
+    expect(PAGE_TEMPLATES).toHaveLength(21);
+    expect(new Set(PAGE_TEMPLATES.map((t) => t.id)).size).toBe(21);
   });
   for (const t of PAGE_TEMPLATES) {
     it(`${t.name}: valid blocks, unique ids, Arabic for every English text`, () => {
@@ -25,7 +25,7 @@ describe("page templates", () => {
       const parsed = parseBlocks(blocks);
       expect(parsed.ok, parsed.ok ? "" : parsed.error).toBe(true);
       expect(new Set(blocks.map((b: Block) => b.id)).size).toBe(blocks.length);
-      expect(blocks.filter((b) => b.type === "hero" || b.type === "heading").length).toBeGreaterThan(0);
+      expect(blocks.filter((b) => b.type === "hero" || b.type === "mascotHero" || b.type === "heading").length).toBeGreaterThan(0);
       expect(missingArabic(blocks.map((b) => b.props))).toEqual([]);
       expect(t.seo.titleAr && t.seo.descriptionAr && t.seo.titleEn && t.seo.descriptionEn).toBeTruthy();
     });

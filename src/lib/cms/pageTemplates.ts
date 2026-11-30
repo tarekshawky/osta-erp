@@ -77,6 +77,12 @@ const SERVICE_TRUST: [string, [string, string]][] = [["BadgeCheck", ["Verified t
 
 export const PAGE_TEMPLATES: PageTemplate[] = [
   {
+    id: "homepage-design", name: "Homepage (new design)", category: "company", icon: "Sparkles",
+    description: "The mascot hero and every section of the new homepage, filled from your own data. Add the mascot picture, then check each section.",
+    seo: { titleEn: "Expert AC Repair & Home Care in the UAE | Osta Services", titleAr: "صيانة المكيفات والمنازل في الإمارات | خدمات آسطا", descriptionEn: "AC repair, cleaning, installation and home maintenance from Osta Services in the UAE. Book online or on WhatsApp.", descriptionAr: "تصليح المكيفات وتنظيفها وتركيبها وصيانة المنازل من خدمات آسطا في الإمارات. احجز من الموقع أو على واتساب." },
+    build: () => [make("mascot-hero"), ...["trust", "services", "steps", "plans", "why", "areas", "reviews", "brands", "guides", "faq", "cta"].map((k) => make(`home-${k}`))],
+  },
+  {
     id: "ac-maintenance", name: "AC Maintenance Landing Page", category: "services", icon: "Fan",
     description: "A full landing page for AC maintenance: hero, benefits, what is included, steps, FAQ and booking.",
     seo: { titleEn: "AC Maintenance Service in the UAE | Osta Services", titleAr: "خدمة صيانة المكيفات في الإمارات | أوستا", descriptionEn: "Book AC maintenance online with Osta Services.", descriptionAr: "احجز صيانة المكيفات أونلاين مع أوستا للخدمات." },

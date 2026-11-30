@@ -13,6 +13,7 @@ import type { PageTemplate } from "@/lib/cms/pageTemplates";
 import { createGlobalBlock, getGlobalBlock, type GlobalBlockRow } from "@/app/admin/website/global-blocks-actions";
 import { BLOCK_REGISTRY, createBlock, newBlockId, parseBlocks, type Block, type BlockType } from "@/lib/cms/blocks";
 import { LIBRARY, createFromLibrary, type LibraryEntry } from "@/lib/cms/blockLibrary";
+import { blockName } from "@/lib/cms/homeDesign";
 
 // Copy / paste between blocks and pages: the copied block is kept in this browser (so it also works across pages).
 const COPY_KEY = "osta-copied-block";
@@ -42,6 +43,7 @@ function SortableBlock({
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: block.id });
   const reg = BLOCK_REGISTRY[block.type];
+  const label = blockName(block, reg.label);
   return (
     <div
       ref={setNodeRef}
@@ -54,14 +56,14 @@ function SortableBlock({
         </button>
         <button type="button" onClick={onToggleOpen} className="flex min-w-[9rem] flex-1 items-center gap-2 overflow-hidden text-left" aria-expanded={open}>
           <LibraryIcon name={block.type === "global" ? "Link" : iconOf(block.type)} size={16} className="shrink-0 text-blue-600" />
-          <span className="shrink-0 text-sm font-semibold text-slate-900">{reg.label}</span>
+          <span className="shrink-0 text-sm font-semibold text-slate-900">{label}</span>
           <span className="truncate text-xs text-slate-400">{blockSummary(block)}</span>
           {block.hidden && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-500">hidden</span>}
         </button>
-        <button type="button" disabled={!canUp} onClick={() => onMove(-1)} aria-label={`Move ${reg.label} up`} title="Move up" className="px-1 text-sm font-medium text-slate-600 disabled:opacity-30">
+        <button type="button" disabled={!canUp} onClick={() => onMove(-1)} aria-label={`Move ${label} up`} title="Move up" className="px-1 text-sm font-medium text-slate-600 disabled:opacity-30">
           ↑
         </button>
-        <button type="button" disabled={!canDown} onClick={() => onMove(1)} aria-label={`Move ${reg.label} down`} title="Move down" className="px-1 text-sm font-medium text-slate-600 disabled:opacity-30">
+        <button type="button" disabled={!canDown} onClick={() => onMove(1)} aria-label={`Move ${label} down`} title="Move down" className="px-1 text-sm font-medium text-slate-600 disabled:opacity-30">
           ↓
         </button>
         <button type="button" onClick={() => onChange({ ...block, hidden: !block.hidden })} className="text-xs font-medium text-slate-600">

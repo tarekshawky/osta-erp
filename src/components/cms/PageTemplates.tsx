@@ -5,6 +5,7 @@ import { Search, X } from "lucide-react";
 import { LibraryIcon } from "@/components/cms/BlockLibrary";
 import { BLOCK_REGISTRY } from "@/lib/cms/blocks";
 import { LIBRARY } from "@/lib/cms/blockLibrary";
+import { blockName } from "@/lib/cms/homeDesign";
 import { PAGE_TEMPLATES, TEMPLATE_CATEGORIES, type PageTemplate, type TemplateCategory } from "@/lib/cms/pageTemplates";
 
 const iconOf = (type: string) => LIBRARY.find((e) => e.type === type)?.icon ?? "LayoutGrid";
@@ -29,7 +30,7 @@ export function PageTemplates({ open, onClose, hasBlocks, onApply }: { open: boo
     return PAGE_TEMPLATES.filter((t) => (category === "all" || t.category === category) && words.every((w) => `${t.name} ${t.description}`.toLowerCase().includes(w)));
   }, [query, category]);
   // Built once per template for the cards' block list (ids are irrelevant here; the real import builds again).
-  const outlines = useMemo(() => new Map(PAGE_TEMPLATES.map((t) => [t.id, t.build().map((b) => b.type)])), []);
+  const outlines = useMemo(() => new Map(PAGE_TEMPLATES.map((t) => [t.id, t.build().map((b) => ({ type: b.type, name: blockName(b, BLOCK_REGISTRY[b.type].label) }))])), []);
   if (!open) return null;
 
   return (
@@ -54,7 +55,7 @@ export function PageTemplates({ open, onClose, hasBlocks, onApply }: { open: boo
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {results.map((t) => {
-                const types = outlines.get(t.id) ?? [];
+                const blocks = outlines.get(t.id) ?? [];
                 return (
                   <div key={t.id} className="flex flex-col gap-3 rounded-xl border border-slate-200 p-4 hover:border-blue-300">
                     <div className="flex items-start gap-3">
@@ -65,10 +66,10 @@ export function PageTemplates({ open, onClose, hasBlocks, onApply }: { open: boo
                       </div>
                     </div>
                     <ol className="flex flex-col gap-1 rounded-lg bg-slate-50 p-2.5" aria-label={`Blocks in ${t.name}`}>
-                      {types.map((type, i) => (
+                      {blocks.map(({ type, name }, i) => (
                         <li key={i} className="flex items-center gap-2 text-xs text-slate-600">
                           <LibraryIcon name={iconOf(type)} size={13} className="shrink-0 text-blue-500" />
-                          {BLOCK_REGISTRY[type].label}
+                          {name}
                         </li>
                       ))}
                     </ol>

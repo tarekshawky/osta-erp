@@ -47,6 +47,8 @@ export function buildJsonLd(page: JsonLdPage, site: JsonLdSite): Obj[] {
   // The FAQs a branch shows on its emirate page count too: they are on the page, so they belong in the structured data.
   const questions = [
     ...page.blocks.filter((b) => !b.hidden && b.type === "faq").flatMap((b) => ((b.props.items as { question: unknown; answer: unknown }[]) ?? [])).map((q) => ({ name: bi(q.question).en, text: bi(q.answer).en })),
+    // The homepage design's "Questions" section keeps them as title + text.
+    ...page.blocks.filter((b) => !b.hidden && b.type === "homeSection" && b.props.kind === "faq").flatMap((b) => ((b.props.items as { title: unknown; text: unknown }[]) ?? [])).map((q) => ({ name: bi(q.title).en, text: bi(q.text).en })),
     ...(page.type === "area" ? (page.area?.branches ?? []).flatMap((b) => b.faqs.map((f) => ({ name: f.question, text: f.answer }))) : []),
   ];
   if (questions.length) {

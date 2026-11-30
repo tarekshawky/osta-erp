@@ -1,4 +1,5 @@
 import { parseBlocks, type Block } from "./blocks";
+import { forVisitors } from "./publicBlocks";
 import { buildJsonLd, jsonLdProblems, type JsonLdArea, type JsonLdSite } from "@/lib/seo/jsonld";
 import type { PublicBranch } from "@/lib/locations/locations";
 
@@ -45,7 +46,7 @@ export function toPublicPage(
   if (!parsed.ok) return null;
   const seo = (snapshot.seo && typeof snapshot.seo === "object" ? snapshot.seo : {}) as Record<string, unknown>;
   // What visitors get: structured data (FAQ and so on) must describe only blocks that are actually shown.
-  const visible = includeHidden ? parsed.blocks : parsed.blocks.filter((b) => !b.hidden && withinShowWindow(b.props, now));
+  const visible = (includeHidden ? parsed.blocks : parsed.blocks.filter((b) => !b.hidden && withinShowWindow(b.props, now))).map(forVisitors);
   // Only ever serve structured data that validates; a half-filled schema would be worse than none.
   let jsonLd: Record<string, unknown>[] = [];
   if (site) {

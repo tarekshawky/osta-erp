@@ -3,6 +3,7 @@ import { cssProblem, jsProblem } from "./blockCode";
 import { ICON_NAMES } from "./icons";
 import { hasUnsafeInlineLink } from "./inlineLinks";
 import { cleanRichValue } from "./richText";
+import { HOME_KINDS, homePresetProps } from "./homeDesign";
 import { WEATHER_CITIES, WEATHER_CITY_SLUGS } from "./weatherCities";
 
 // ---- shared field schemas ----
@@ -45,6 +46,50 @@ const IMAGE_DEVICE = z.object({
 });
 
 const RAW_SCHEMAS = {
+  // The homepage hero with the OSTA mascot. Prices, review counts and the WhatsApp number are not typed here: the website
+  // reads them from Maintenance packages, Website services, Locations and Site & contact.
+  mascotHero: z.object({
+    heading: bi, // the page's H1; a new line breaks it in two
+    chips: z.array(z.object({ icon: iconName })).max(3),
+    mascotUrl: image,
+    mascotAlt: bi,
+    mascotSize: z.number().int().min(60).max(130), // % of the designed size
+    theme: z.enum(["dark", "light", "system"]),
+    drawings: yesNo,
+    pills: z.array(z.object({ icon: iconName, label: bi })).max(2),
+    showPlan: yesNo,
+    planName: z.string().max(120), // a package's English name; empty = the one marked as most recommended
+    planExtra: bi,
+    planLink: link,
+    buttons: z.array(cta).max(2),
+    whatsappButton: yesNo,
+    whatsappLabel: bi,
+    showService: yesNo,
+    serviceSlug: z.string().max(160), // a website service's address name; empty = the first one with a price
+    showReviews: yesNo,
+    reviewsBranch: z.string().max(80), // a location's area, for example ajman
+  }),
+  homeSection: z.object({
+    kind: z.enum(HOME_KINDS),
+    theme: z.enum(["dark", "light", "system"]),
+    heading: bi,
+    subtitle: bi,
+    items: z.array(z.object({ icon: iconName, title: bi, text: bi })).max(24),
+    figures: z.array(z.object({ value: z.string().max(20), label: bi, source: z.string().max(200) })).max(4), // shown only with a source
+    // A review is shown only when the customer agreed to it.
+    reviews: z.array(z.object({ name: z.string().max(80), area: z.string().max(80), date: z.string().max(40), stars: z.number().int().min(1).max(5), text: bi, sourceUrl: link, photoUrl: image, consent: yesNo })).max(12),
+    slugs: z.string().max(1000),
+    count: z.number().int().min(1).max(12),
+    googleFigures: yesNo,
+    reviewsBranch: z.string().max(80),
+    buttons: z.array(cta).max(2),
+    planButton: bi,
+    planLink: link,
+    whatsappButton: yesNo,
+    whatsappLabel: bi,
+    mascotUrl: image,
+    mascotAlt: bi,
+  }),
   hero: z.object({
     eyebrow: bi,
     heading: bi,
@@ -348,6 +393,8 @@ const sectionStyle = z.object({
 const withStyle = <T extends z.ZodRawShape>(s: z.ZodObject<T>) => s.extend({ style: sectionStyle.optional() });
 
 export const BLOCK_SCHEMAS = {
+  mascotHero: withStyle(RAW_SCHEMAS.mascotHero),
+  homeSection: withStyle(RAW_SCHEMAS.homeSection),
   hero: withStyle(RAW_SCHEMAS.hero),
   servicesGrid: withStyle(RAW_SCHEMAS.servicesGrid),
   blogPreview: withStyle(RAW_SCHEMAS.blogPreview),
@@ -462,6 +509,82 @@ export const BLOCK_REGISTRY: Record<
   BlockType,
   { label: string; description: string; fields: FieldDef[]; defaults: () => Record<string, unknown> }
 > = {
+  mascotHero: {
+    label: "Mascot hero",
+    description: "The homepage hero with the OSTA mascot, rounded panels, the featured plan, a service price and the Google review count.",
+    fields: [
+      { kind: "bi-textarea", key: "heading", label: "Heading (H1). Press Enter to break it into two lines" },
+      { kind: "list", key: "chips", label: "Round icons after the first line", itemLabel: "Icon", max: 3, fields: [{ kind: "select", key: "icon", label: "Icon", options: ICON_NAMES.map((n) => ({ value: n, label: n })) }] },
+      { kind: "image", key: "mascotUrl", label: "Mascot picture (a transparent PNG or WebP from the media library)" },
+      { kind: "bi-text", key: "mascotAlt", label: "What the picture shows (for screen readers and Google)" },
+      { kind: "number", key: "mascotSize", label: "Mascot size, 60–130 (%)" },
+      { kind: "select", key: "theme", label: "Colours of this section", options: opts(["dark", "Dark"], ["light", "Light"], ["system", "Follow the visitor's device"]) },
+      { kind: "select", key: "drawings", label: "Maintenance drawings on the panel", options: opts(["yes", "Show"], ["no", "Hide"]) },
+      { kind: "list", key: "pills", label: "Floating labels (write only what is true)", itemLabel: "Label", max: 2, fields: [{ kind: "select", key: "icon", label: "Icon", options: ICON_NAMES.map((n) => ({ value: n, label: n })) }, { kind: "bi-text", key: "label", label: "Text" }] },
+      { kind: "select", key: "showPlan", label: "Plan block (from Maintenance packages)", options: opts(["yes", "Show"], ["no", "Hide"]) },
+      { kind: "text", key: "planName", label: "Which package: its English name. Empty = the most recommended one" },
+      { kind: "bi-text", key: "planExtra", label: "Extra words after the plan's numbers (only if true, for example 24/7 emergency call reception)" },
+      { kind: "url", key: "planLink", label: "Where the round arrow goes" },
+      { kind: "list", key: "buttons", label: "Buttons", itemLabel: "Button", max: 2, fields: ctaFields },
+      { kind: "select", key: "whatsappButton", label: "WhatsApp button (number from Site & contact)", options: opts(["yes", "Show"], ["no", "Hide"]) },
+      { kind: "bi-text", key: "whatsappLabel", label: "WhatsApp button text" },
+      { kind: "select", key: "showService", label: "Service price card (from Website services; hidden when it has no price)", options: opts(["yes", "Show"], ["no", "Hide"]) },
+      { kind: "text", key: "serviceSlug", label: "Which service: the end of its address, for example ac-cleaning-uae. Empty = the first with a price" },
+      { kind: "select", key: "showReviews", label: "Google review count (from Locations)", options: opts(["yes", "Show"], ["no", "Hide"]) },
+      { kind: "text", key: "reviewsBranch", label: "Reviews of which location: its area, for example ajman" },
+    ],
+    defaults: () => ({
+      heading: { en: "Expert AC repair\n& home care", ar: "صيانة مكيفات باحتراف\nوعناية بمنزلك" },
+      chips: [{ icon: "Snowflake" }, { icon: "Zap" }],
+      mascotUrl: "", mascotAlt: { en: "The OSTA Services mascot giving a thumbs-up", ar: "شخصية خدمات آسطا ترفع إبهامها" }, mascotSize: 100,
+      theme: "dark", drawings: "yes",
+      pills: [{ icon: "Wrench", label: { en: "Trained technicians", ar: "فنيون مدربون" } }],
+      showPlan: "yes", planName: "", planExtra: biEmpty(), planLink: "/annual-home-maintenance-packages",
+      buttons: [{ label: { en: "Book a Service", ar: "احجز خدمة" }, url: "/pricing" }],
+      whatsappButton: "yes", whatsappLabel: { en: "WhatsApp", ar: "واتساب" },
+      showService: "yes", serviceSlug: "", showReviews: "yes", reviewsBranch: "ajman",
+    }),
+  },
+  homeSection: {
+    label: "Homepage section",
+    description: "A section of the homepage design: services, plans, areas, reviews, questions and more.",
+    fields: (() => {
+      const only = (key: string) => ({ showIf: { key: "kind", equals: key } });
+      const itemFields: FieldDef[] = [{ kind: "select", key: "icon", label: "Icon", options: [{ value: "", label: "None" }, ...ICON_NAMES.map((n) => ({ value: n, label: n }))] }, { kind: "bi-text", key: "title", label: "Title (or question, or brand name)" }, { kind: "bi-textarea", key: "text", label: "Text (or answer)" }];
+      const itemList = (kind: string, label: string): FieldDef => ({ kind: "list", key: "items", label, itemLabel: "Item", max: 24, fields: itemFields, ...only(kind) });
+      return [
+        { kind: "select", key: "kind", label: "Which section", options: opts(["trust", "Trust row"], ["services", "Our services"], ["steps", "How it works"], ["plans", "Annual plans"], ["why", "Why us"], ["areas", "Areas we cover"], ["reviews", "What customers say"], ["brands", "Brands we service"], ["guides", "Guides"], ["faq", "Questions"], ["cta", "Final call to action"]) },
+        { kind: "select", key: "theme", label: "Colours of this section", options: opts(["dark", "Dark"], ["light", "Light"], ["system", "Follow the visitor's device"]) },
+        { kind: "bi-text", key: "heading", label: "Heading (the trust row needs none)" },
+        { kind: "bi-text", key: "subtitle", label: "Line under the heading" },
+        itemList("trust", "Reasons (four fit one row; write only what is true)"),
+        itemList("steps", "Steps"),
+        itemList("why", "Reasons"),
+        itemList("brands", "Brands"),
+        itemList("faq", "Questions and answers"),
+        { kind: "text", key: "slugs", label: "Which services, in order: their address names separated by commas. Empty = your website services in their own order", ...only("services") },
+        { kind: "number", key: "count", label: "How many to show (1–12)" , ...only("services") },
+        { kind: "number", key: "count", label: "How many packages (1–12)", ...only("plans") },
+        { kind: "number", key: "count", label: "How many articles (1–12)", ...only("guides") },
+        { kind: "bi-text", key: "planButton", label: "Button on each package", ...only("plans") },
+        { kind: "url", key: "planLink", label: "Where that button goes", ...only("plans") },
+        { kind: "select", key: "googleFigures", label: "Google rating and review count (from Locations)", options: opts(["yes", "Show"], ["no", "Hide"]), ...only("why") },
+        { kind: "text", key: "reviewsBranch", label: "Of which location: its area, for example ajman", ...only("why") },
+        { kind: "list", key: "figures", label: "More figures (a figure without its source is not shown)", itemLabel: "Figure", max: 4, ...only("why"), fields: [{ kind: "text", key: "value", label: "Number, for example 7" }, { kind: "bi-text", key: "label", label: "What it counts" }, { kind: "text", key: "source", label: "Where the number comes from and its date (not shown to visitors)" }] },
+        { kind: "list", key: "reviews", label: "Reviews (real ones only)", itemLabel: "Review", max: 12, ...only("reviews"), fields: [
+          { kind: "text", key: "name", label: "Customer name" }, { kind: "text", key: "area", label: "Area" }, { kind: "text", key: "date", label: "Date of the review" }, { kind: "number", key: "stars", label: "Stars, 1–5" },
+          { kind: "bi-textarea", key: "text", label: "Review text, as the customer wrote it" }, { kind: "url", key: "sourceUrl", label: "Link to the review" }, { kind: "image", key: "photoUrl", label: "Photo (only with written consent)" },
+          { kind: "select", key: "consent", label: "Did the customer agree to appear here?", options: opts(["no", "No: keep it hidden"], ["yes", "Yes"]) },
+        ] },
+        { kind: "list", key: "buttons", label: "Buttons", itemLabel: "Button", max: 2, fields: ctaFields, ...only("cta") },
+        { kind: "select", key: "whatsappButton", label: "WhatsApp button (number from Site & contact)", options: opts(["yes", "Show"], ["no", "Hide"]), ...only("cta") },
+        { kind: "bi-text", key: "whatsappLabel", label: "WhatsApp button text", ...only("cta") },
+        { kind: "image", key: "mascotUrl", label: "Mascot picture (transparent PNG or WebP)", ...only("cta") },
+        { kind: "bi-text", key: "mascotAlt", label: "What the picture shows", ...only("cta") },
+      ] as FieldDef[];
+    })(),
+    defaults: () => homePresetProps("trust"),
+  },
   hero: {
     label: "Hero",
     description: "Big heading, subtitle, image and up to 3 buttons.",
