@@ -71,21 +71,6 @@ function renderRows(rows: [string, string][]) {
   return { html: `<table cellpadding="0" cellspacing="0">${html}</table>`, text };
 }
 
-// Sent right after a customer self-registers via POST /auth/signup.
-export async function notifyAdminOfSignup(params: { name: string; phone: string; email: string; emirate: string }) {
-  const { html, text } = renderRows([
-    ["Name", params.name],
-    ["Phone", params.phone],
-    ["Email", params.email],
-    ["Emirate", params.emirate],
-  ]);
-  await emailSender.send({
-    subject: `New customer signup: ${params.name}`,
-    html: `<h2>New customer signed up</h2>${html}`,
-    text: `New customer signed up\n\n${text}`,
-  });
-}
-
 // Sent right after a customer books a service via POST /orders.
 export async function notifyAdminOfBooking(params: {
   orderNumber: string;

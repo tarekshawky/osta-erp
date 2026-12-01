@@ -45,6 +45,37 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
   );
 }
 
+// A neighbouring area can be added from inside the place being edited, without leaving it or losing what was typed. It
+// starts as Coming soon, like every new place.
+function AddNearby({ emirate, run, pending, added }: { emirate: EmirateRow; run: Run; pending: boolean; added: (id: string) => void }) {
+  const [nameEn, setNameEn] = useState("");
+  const [nameAr, setNameAr] = useState("");
+  const ready = !!nameEn.trim() && !!nameAr.trim() && !!slugFrom(nameEn);
+  const add = () => {
+    if (!ready || pending) return;
+    run(() => createPlace({ kind: "area", emirateId: emirate.id, parentId: null, nameEn, nameAr, slug: slugFrom(nameEn) }), "Area added and ticked. Press Save to keep the link.", (r) => {
+      added(r.id!);
+      setNameEn("");
+      setNameAr("");
+    });
+  };
+  // Enter adds the area; it must not do anything to the rest of the screen.
+  const onEnter = (e: { key: string; preventDefault: () => void }) => {
+    if (e.key === "Enter") { e.preventDefault(); add(); }
+  };
+  return (
+    <div className="rounded-2xl bg-[#f6f8fe] p-3">
+      <p className="text-xs font-bold text-[#10163a]">Add a nearby area in {emirate.nameEn}</p>
+      <div className="mt-2 grid gap-2 md:grid-cols-[1fr_1fr_auto] md:items-end">
+        <label className="block"><span className={LABEL}>New area · English</span><input value={nameEn} onChange={(e) => setNameEn(e.target.value)} onKeyDown={onEnter} className={FIELD} /></label>
+        <label className="block"><span className={LABEL}>New area · العربية</span><input dir="rtl" value={nameAr} onChange={(e) => setNameAr(e.target.value)} onKeyDown={onEnter} className={FIELD} /></label>
+        <button type="button" onClick={add} disabled={!ready || pending} className={`${SOFT} min-h-11`}><Plus size={13} aria-hidden /> Add and tick</button>
+      </div>
+      <p className="mt-2 text-xs text-[#6b7399]">Type both names. It starts as Coming soon. It counts for the quality gate only after you open it and set it to Active or Limited.</p>
+    </div>
+  );
+}
+
 function Tree({ board, selected, onSelect, onAdd, run, pending, canEdit }: {
   board: Board; selected: string | null; onSelect: (id: string) => void; onAdd: (a: Adding) => void; run: Run; pending: boolean; canEdit: boolean;
 }) {
@@ -256,14 +287,15 @@ function Editor({ place, board, run, pending, canEdit, canPublish, deleted, onDi
             <button type="button" onClick={() => set({ faqs: [...form.faqs, { questionEn: "", questionAr: "", answerEn: "", answerAr: "" }] })} className={`${SOFT} w-fit`}><Plus size={13} aria-hidden /> Add a question</button>
           </Section>
 
-          <Section title="Nearby areas">
+          <Section title="Nearby areas" hint="Tick the places next to this one, so their pages link to each other.">
             <div className="grid gap-1 md:grid-cols-2">
               {nearbyChoices.map((o) => (
                 <label key={o.id} className="flex min-h-10 items-center gap-2.5 text-sm text-[#10163a]"><input type="checkbox" className="h-4 w-4 accent-[#3a63dd]" checked={form.nearbyIds.includes(o.id)} onChange={() => set({ nearbyIds: toggle(form.nearbyIds, o.id) })} />
                   {o.nameEn} <span className="text-xs text-[#6b7399]">{board.emirates.find((e) => e.id === o.emirateId)?.nameEn}{o.coverage === "soon" ? " · coming soon" : ""}</span></label>
               ))}
-              {!nearbyChoices.length && <p className="text-sm text-[#6b7399]">Add more places to link them together.</p>}
+              {!nearbyChoices.length && <p className="text-sm text-[#6b7399]">There is no other place yet. Add one below.</p>}
             </div>
+            {canEdit && emirate && <AddNearby emirate={emirate} run={run} pending={pending} added={(id) => setForm((f) => ({ ...f, nearbyIds: [...new Set([...f.nearbyIds, id])] }))} />}
           </Section>
 
           <Section title="Search result">

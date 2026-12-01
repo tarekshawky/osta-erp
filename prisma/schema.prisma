@@ -2925,3 +2925,48 @@ model KnowledgeEntry {
 
   @@index([sectionId, sortOrder])
 }
+
+// A booking sent from the website without an account. It is saved here before the visitor is taken to WhatsApp, so a request
+// is not lost if the message is never sent. Kept apart from Order on purpose: nothing is scheduled or priced until staff
+// have spoken to the person.
+model BookingRequest {
+  id             String                @id @default(cuid())
+  number         String                @unique
+  status         String                @default("NEW") // NEW | CONTACTED | CONFIRMED | COMPLETED | CANCELLED
+  service        String
+  fullName       String
+  phone          String
+  emirate        String
+  area           String                @default("")
+  unit           String                @default("") // building, villa or apartment
+  address        String                @default("")
+  mapUrl         String                @default("")
+  details        String                @default("")
+  priceNote      String                @default("") // what the price calculator showed the visitor, if they came from it
+  language       String                @default("en")
+  sourcePath     String                @default("")
+  staffNotes     String                @default("")
+  statusAt       DateTime?
+  statusByName   String?
+  ipHash         String                @default("")
+  idempotencyKey String?               @unique
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @default(now()) @updatedAt
+  photos         BookingRequestPhoto[]
+
+  @@index([status, createdAt])
+  @@index([createdAt])
+  @@index([ipHash, createdAt])
+}
+
+model BookingRequestPhoto {
+  id        String         @id @default(cuid())
+  requestId String
+  request   BookingRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  mime      String
+  size      Int
+  bytes     Bytes
+  createdAt DateTime       @default(now())
+
+  @@index([requestId])
+}
