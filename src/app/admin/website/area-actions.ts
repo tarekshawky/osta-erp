@@ -6,6 +6,7 @@ import { guardPermission, writeAudit } from "@/lib/adminGuard";
 import { createBlock, type Block } from "@/lib/cms/blocks";
 import { SLUG_PATTERN, slugProblem } from "@/lib/cms/pageRules";
 import { revalidateSite } from "@/lib/cms/publish";
+import { isMissingTable } from "@/lib/places/data";
 import type { Prisma } from "@/generated/prisma";
 
 export type ActionResult = { ok: boolean; error?: string; id?: string };
@@ -65,6 +66,12 @@ export async function deleteArea(id: string): Promise<ActionResult> {
   const g = await guardPermission("pages.delete");
   if (!g.ok) return fail(g.error);
   if ((await prisma.cmsPage.count({ where: { areaId: id, deletedAt: null } })) > 0) return fail("This area has a page. Delete or unlink the page first.");
+  // Zero also when the Location Manager tables are not in this database yet, so this screen keeps working either way.
+  const places = await prisma.place.count({ where: { emirateId: id } }).catch((e) => {
+    if (isMissingTable(e)) return 0;
+    throw e;
+  });
+  if (places > 0) return fail("This emirate has areas in the Location Manager. Move or delete them first.");
   const a = await prisma.serviceArea.findUnique({ where: { id } });
   if (!a) return fail("Area not found.");
   await prisma.serviceArea.delete({ where: { id } });

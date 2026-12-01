@@ -27,6 +27,7 @@ export const WORKSPACES: Workspace[] = [
     { href: "/admin/website/maintenance-packages", label: "Maintenance packages", keywords: "amc annual plans" },
   ] },
   { id: "locations", label: "Locations", title: "Locations", hint: "Where you work", tabs: [
+    { href: "/admin/website/location-manager", label: "Location Manager", keywords: "areas compounds coverage مناطق كمبوند أحياء" },
     { href: "/admin/website/areas", label: "Service areas", keywords: "local seo emirates مناطق" },
     { href: "/admin/website/locations", label: "Locations", keywords: "branches map" },
   ] },

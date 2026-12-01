@@ -24,6 +24,8 @@ export const PERMISSIONS = [
   "calendar.override",
   "legal.edit",
   "legal.publish",
+  "locations.edit",
+  "locations.publish",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -35,7 +37,7 @@ export const ROLE_DEFINITIONS: { key: string; name: string; permissions: Permiss
     name: "Admin",
     permissions: PERMISSIONS.filter((p) => p !== "integrations.manage"),
   },
-  { key: "EDITOR", name: "Editor", permissions: ["pages.create", "pages.edit", "media.manage"] },
+  { key: "EDITOR", name: "Editor", permissions: ["pages.create", "pages.edit", "media.manage", "locations.edit"] },
   { key: "SEO", name: "SEO", permissions: ["seo.edit", "pages.edit"] },
   { key: "OPERATIONS", name: "Operations", permissions: ["orders.view", "orders.manage", "visitFee.review", "leads.view", "calendar.manage"] },
   { key: "VIEWER", name: "Viewer", permissions: ["orders.view", "leads.view"] },

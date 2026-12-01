@@ -1928,7 +1928,61 @@ model ServiceArea {
   services  BookableService[] @relation("AreaServices")
   pages     CmsPage[]
   branches  Branch[]
+  places    Place[]
   createdAt DateTime          @default(now())
+}
+
+// Areas and compounds under an emirate (Location Manager). Kept apart from ServiceArea on purpose: every active ServiceArea is
+// published as a served area (website lists, llms.txt, knowledge feed, structured data), while a Place may be a draft or "coming soon".
+model Place {
+  id                      String         @id @default(cuid())
+  emirateId               String
+  emirate                 ServiceArea    @relation(fields: [emirateId], references: [id], onDelete: Restrict)
+  parentId                String?
+  parent                  Place?         @relation("PlaceTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children                Place[]        @relation("PlaceTree")
+  kind                    String         @default("area") // area | compound
+  slug                    String
+  nameEn                  String
+  nameAr                  String
+  coverage                String         @default("soon") // active | limited | soon
+  team                    String         @default("")
+  officeId                String?
+  office                  Branch?        @relation(fields: [officeId], references: [id], onDelete: SetNull)
+  services                String[]       @default([]) // website service page addresses
+  nearbyIds               String[]       @default([])
+  imageUrl                String         @default("")
+  // page text: h1En/Ar, answerEn/Ar, introEn/Ar, localEn/Ar, imageAltEn/Ar, seoTitleEn/Ar, seoDescriptionEn/Ar
+  text                    Json           @default("{}")
+  facts                   Json           @default("[]") // [{ textEn, textAr, source }]
+  faqs                    Json           @default("[]") // [{ questionEn, questionAr, answerEn, answerAr }]
+  stage                   String         @default("draft") // draft | review (publishing arrives with the public pages)
+  // Set only by the two confirm buttons, and cleared by the server when what they cover changes.
+  coverageConfirmedAt     DateTime?
+  coverageConfirmedByName String         @default("")
+  claimsCheckedAt         DateTime?
+  claimsCheckedById       String?
+  claimsCheckedByName     String         @default("")
+  sortOrder               Int            @default(0)
+  updatedById             String?
+  updatedByName           String         @default("")
+  versions                PlaceVersion[]
+  createdAt               DateTime       @default(now())
+  updatedAt               DateTime       @default(now()) @updatedAt
+
+  @@unique([emirateId, slug])
+  @@index([emirateId, parentId, sortOrder])
+}
+
+model PlaceVersion {
+  id            String   @id @default(cuid())
+  placeId       String
+  place         Place    @relation(fields: [placeId], references: [id], onDelete: Cascade)
+  content       Json
+  changedByName String   @default("")
+  createdAt     DateTime @default(now())
+
+  @@index([placeId, createdAt])
 }
 
 // A real office / branch of the company in an emirate (Website → Locations). Only a place that really exists is a Branch: an emirate
@@ -1968,6 +2022,7 @@ model Branch {
   coverage           Json              @default("[]") // [{ nameEn, nameAr }]: areas really served from this branch
   faqs               Json              @default("[]") // [{ question: {en,ar}, answer: {en,ar} }]
   categories         CatalogCategory[] @relation("BranchCategories")
+  places             Place[]
   active             Boolean           @default(true)
   sortOrder          Int               @default(0)
   createdAt          DateTime          @default(now())
@@ -2045,19 +2100,19 @@ model TechnicalFile {
 
 // ===== Backlinks (tracking only: nothing here creates links) =====
 model Backlink {
-  id            String    @id @default(cuid())
-  sourceSite    String // domain, e.g. example.com
-  sourceUrl     String // the page that links to us
-  targetUrl     String // our page being linked to (path like /services or full URL)
-  anchorText    String    @default("")
-  linkType      String    @default("dofollow") // dofollow | nofollow | sponsored | ugc
-  status        String    @default("ACTIVE") // ACTIVE | PENDING | LOST | REJECTED
-  campaign      String    @default("")
-  notes         String    @default("")
-  discoveredAt  DateTime  @default(now())
-  lastCheckedAt DateTime?
-  lastCheckNote String    @default("")
-  createdAt     DateTime  @default(now())
+  id                 String    @id @default(cuid())
+  sourceSite         String // domain, e.g. example.com
+  sourceUrl          String // the page that links to us
+  targetUrl          String // our page being linked to (path like /services or full URL)
+  anchorText         String    @default("")
+  linkType           String    @default("dofollow") // dofollow | nofollow | sponsored | ugc
+  status             String    @default("ACTIVE") // ACTIVE | PENDING | LOST | REJECTED
+  campaign           String    @default("")
+  notes              String    @default("")
+  discoveredAt       DateTime  @default(now())
+  lastCheckedAt      DateTime?
+  lastCheckNote      String    @default("")
+  createdAt          DateTime  @default(now())
   // Backlink Monitor
   origin             String    @default("manual") // manual | csv | scan
   authority          Int? // 0-100, only when an imported file gave it
