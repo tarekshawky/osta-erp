@@ -1,13 +1,8 @@
-import { Poppins, Tajawal } from "next/font/google";
+// The admin's fonts, hosted in the project (src/fonts) so a build never depends on downloading them from Google.
+import tajawalFont from "@/fonts/tajawal/tajawal.module.css";
+import poppinsFont from "@/fonts/poppins/poppins.module.css";
 
-export const tajawal = Tajawal({
-  subsets: ["arabic"],
-  weight: ["400", "500", "700"],
-});
+export const tajawal = { className: tajawalFont.tajawal };
 
 // The admin portal's Latin typeface (the approved design uses Poppins).
-export const poppins = Poppins({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  display: "swap",
-});
+export const poppins = { className: poppinsFont.poppins };

@@ -1,4 +1,4 @@
-import { Inter } from "next/font/google";
+import interFont from "@/fonts/inter/inter.module.css";
 import { LogoImage } from "@/components/LogoImage";
 import { formatNumber2, formatDateSlash, formatDateTimeSlash } from "@/lib/format";
 import { COMPANY_INFO } from "@/lib/invoiceData";
@@ -9,7 +9,8 @@ import { DEFAULT_INVOICE_TERMS, termsForInvoice, type InvoiceTermsConfig } from 
 import { amountInWordsAed } from "@/lib/numberToWords";
 import type { PaymentState } from "@/lib/invoicePayment";
 
-export const inter = Inter({ subsets: ["latin"], weight: ["400", "500", "600", "700", "800"] });
+// Hosted in the project (src/fonts/inter). Same file and rules as before; only where the build gets them changed.
+export const inter = { className: interFont.inter };
 
 export const NAVY = "#081E4B";
 export const BLUE = "#0F5EFF";
