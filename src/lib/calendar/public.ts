@@ -47,7 +47,8 @@ export function parseLines(raw: string | null): { serviceId: string; quantity: n
 
 const hhmm = (d: Date) => fromMinutes(minutesOfDay(d));
 
-export async function availability(input: { regionId: string; lines: Line[]; from?: string; days?: number }, now = new Date()): Promise<Availability> {
+// `customerId` is the signed-in customer asking, when there is one: the time they are holding themselves is still theirs to pick or move.
+export async function availability(input: { regionId: string; lines: Line[]; from?: string; days?: number; customerId?: string }, now = new Date()): Promise<Availability> {
   const teams = await eligibleTeams(input.regionId, input.lines);
   if (!teams.length) return { managed: false };
   const cfg = await loadSettings();
@@ -60,10 +61,11 @@ export async function availability(input: { regionId: string; lines: Line[]; fro
   if (!dayList.length) return { managed: true, durationMin, stepMinutes: cfg.stepMinutes, holdMinutes: cfg.holdMinutes, days: [], first: null };
 
   const rangeStart = startOfDay(dayList[0]), rangeEnd = new Date(startOfDay(dayList[dayList.length - 1]).getTime() + DAY_MS);
-  const entries = await prisma.calendarEntry.findMany({
+  const found = await prisma.calendarEntry.findMany({
     where: { teamId: { in: teams.map((t) => t.teamId) }, state: "ACTIVE", OR: [{ kind: { not: "HOLD" } }, { expiresAt: { gt: now } }], startsAt: { lt: new Date(rangeEnd.getTime() + DAY_MS) }, busyUntil: { gt: new Date(rangeStart.getTime() - DAY_MS) } },
-    select: { teamId: true, startsAt: true, endsAt: true, busyUntil: true, kind: true },
+    select: { teamId: true, startsAt: true, endsAt: true, busyUntil: true, kind: true, heldByCustomerId: true },
   });
+  const entries = input.customerId ? found.filter((e) => !(e.kind === "HOLD" && e.heldByCustomerId === input.customerId)) : found;
 
   const days: DaySlots[] = [];
   let first: { day: string; time: string } | null = null;
@@ -105,15 +107,18 @@ export async function createHold(input: { customerId: string; regionId: string; 
   const load = (id: string) => loads.filter((l) => l.teamId === id).length;
   const ordered = [...teams].sort((a, b) => load(a.teamId) - load(b.teamId) || a.teamId.localeCompare(b.teamId));
 
+  // Thrown to undo the attempt on a team, so the time the customer already holds stays held when the new one is refused.
+  const refused = new Error("team cannot take this time");
   const holdKey = randomBytes(24).toString("base64url");
   const expiresAt = new Date(now.getTime() + cfg.holdMinutes * MIN);
   for (const t of ordered) {
     try {
       const done = await prisma.$transaction(async (tx) => {
         await lock(tx, t.teamId);
+        // One hold at a time. It is let go before the check, so moving to a time that overlaps it is not refused because of it.
+        await tx.calendarEntry.updateMany({ where: { heldByCustomerId: input.customerId, kind: "HOLD", state: "ACTIVE" }, data: { state: "CANCELLED" } });
         const res = await checkSlot(tx, { teamId: t.teamId, start, end }, now);
-        if ("error" in res || res.problems.length) return null; // any problem (conflict, hours, notice...) means this team cannot take it
-        await tx.calendarEntry.updateMany({ where: { heldByCustomerId: input.customerId, kind: "HOLD", state: "ACTIVE" }, data: { state: "CANCELLED" } }); // one hold at a time
+        if ("error" in res || res.problems.length) throw refused; // any problem (conflict, hours, notice...) means this team cannot take it
         await tx.calendarEntry.create({
           data: { kind: "HOLD", teamId: t.teamId, startsAt: start, endsAt: end, busyUntil: new Date(end.getTime() + res.rules.travelMinutes * MIN), regionId: input.regionId, serviceId: input.lines[0].serviceId, quantity: input.lines[0].quantity, expiresAt, holdKey, heldByCustomerId: input.customerId, createdByName: "Customer" },
         });
@@ -121,7 +126,7 @@ export async function createHold(input: { customerId: string; regionId: string; 
       });
       if (done) return { ok: true, hold: { holdKey, expiresAt: expiresAt.toISOString(), scheduledAt: input.scheduledAt, durationMin } };
     } catch (e) {
-      if (!EXCLUSION.test(e instanceof Error ? e.message : String(e))) throw e; // lost a race for this team: try the next one
+      if (e !== refused && !EXCLUSION.test(e instanceof Error ? e.message : String(e))) throw e; // refused, or lost a race: try the next team
     }
   }
   return fail("slot_taken", "Sorry, that time was just taken. Please choose another time.");

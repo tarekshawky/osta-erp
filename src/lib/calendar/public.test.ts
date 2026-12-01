@@ -112,6 +112,27 @@ describe("holding a time", () => {
     expect(ok(await day())).toContain("10:00");
     expect(ok(await day())).not.toContain("14:00");
   });
+  it("lets a customer move their own held time to one that overlaps it", async () => {
+    mem.schedules = [sched("t1")];
+    await hold("c1"); // 10:00 to 11:00
+    expect((await hold("c1", `${DAY}T10:30`)).ok).toBe(true);
+    const holds = active().filter((e) => e.kind === "HOLD");
+    expect(holds).toHaveLength(1);
+    expect(holds[0].startsAt).toEqual(at(DAY, 630));
+  });
+  it("keeps the customer's held time when the new time they ask for is refused", async () => {
+    mem.schedules = [sched("t1")];
+    await hold("c1"); await hold("c2", `${DAY}T14:00`);
+    expect(await hold("c1", `${DAY}T14:00`)).toMatchObject({ ok: false, code: "slot_taken" });
+    expect(active().filter((e) => e.heldByCustomerId === "c1").map((e) => e.startsAt)).toEqual([at(DAY, 600)]);
+  });
+  it("does not show a customer their own held time as booked, and still shows it to others", async () => {
+    mem.schedules = [sched("t1", { maxPerDay: 1 })];
+    await hold("c1");
+    expect(ok(await day({ customerId: "c1" }))).toEqual(expect.arrayContaining(["10:00", "10:30"]));
+    expect(ok(await day({ customerId: "c2" }))).toEqual([]);
+    expect(ok(await day())).toEqual([]);
+  });
   it("lets the time go when the hold runs out, with no clean-up job needed", async () => {
     mem.schedules = [sched("t1")];
     mem.entries.push({ id: "old", kind: "HOLD", teamId: "t1", state: "ACTIVE", override: false, expiresAt: new Date("2020-01-01T00:10:00Z"), holdKey: "k-old", heldByCustomerId: "c9", startsAt: at(DAY, 600), endsAt: at(DAY, 660), busyUntil: at(DAY, 690) });

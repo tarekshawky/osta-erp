@@ -63,4 +63,15 @@ export const db: R = {
   orderStatusChange: { create: async ({ data }: R) => { mem.changes.push(data); return data; } },
   $queryRaw: async () => [],
 };
-db.$transaction = async (cb: (tx: unknown) => unknown) => cb(db);
+// A failed transaction leaves the calendar as it was, like the real database.
+db.$transaction = async (cb: (tx: unknown) => unknown) => {
+  const before = mem.entries.map((e) => ({ ...e }));
+  const events = mem.events.length;
+  try {
+    return await cb(db);
+  } catch (error) {
+    mem.entries = before;
+    mem.events.length = events;
+    throw error;
+  }
+};
