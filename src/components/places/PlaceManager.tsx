@@ -209,6 +209,10 @@ function Editor({ place, board, run, pending, canEdit, canPublish, siteUrl, dele
   const hasChildren = board.places.some((p) => p.parentId === place.id);
   const blocked = pending || dirty;
   const live = !!place.publishedPath;
+  // One rule and one action for both places "Publish" can be pressed: beside Draft and Review, and under the quality gate.
+  const publishable = canPublish && !blocked && place.gate.passes && (!live || place.unpublishedChanges);
+  const publishLabel = !live ? "Publish" : place.unpublishedChanges ? "Publish changes" : "Published";
+  const publish = () => run(() => publishPlace(place.id, place.updatedAt), live ? "The page on the website is updated." : "Published. The page is on the website.");
   const starterNames = { en: [form.nameEn, parent?.nameEn ?? "", emirate?.nameEn ?? ""], ar: [form.nameAr, parent?.nameAr ?? "", emirate?.nameAr ?? ""] };
   const emptyTitles = JSON.stringify(withStarter(form.text, starterNames)) !== JSON.stringify(form.text);
   // A chosen service that was unpublished, renamed or deleted, or an office that was closed, must stay visible so it can be removed.
@@ -374,7 +378,9 @@ function Editor({ place, board, run, pending, canEdit, canPublish, siteUrl, dele
           {place.unpublishedChanges && <p role="status" className="mt-1 text-xs font-semibold text-amber-700">Saved changes are not on the website yet. Press “Publish changes”.</p>}
           <div className="mt-3 flex flex-wrap gap-2">
             {(["draft", "review"] as const).map((s) => <button key={s} type="button" aria-pressed={place.stage === s} disabled={!canEdit || blocked || place.stage === s} onClick={() => run(() => setStage(place.id, s), s === "review" ? "Sent to review." : "Back to draft.")} className={`${SOFT} capitalize ${place.stage === s ? "!bg-[#10163a] !text-white !opacity-100" : ""}`}>{s}</button>)}
-            <span className={`${SOFT} ${live ? "!bg-emerald-700 !text-white" : "opacity-50"}`}>{live ? <Check size={12} aria-hidden /> : <Lock size={12} aria-hidden />} Published</span>
+            <button type="button" disabled={!publishable} onClick={publish} className={`${SOFT} ${live && !place.unpublishedChanges ? "!bg-emerald-700 !text-white !opacity-100" : publishable ? "!bg-[#2a50c8] !text-white" : ""}`}>
+              {live && !place.unpublishedChanges ? <Check size={12} aria-hidden /> : !publishable && <Lock size={12} aria-hidden />} {publishLabel}
+            </button>
           </div>
         </section>
 
@@ -421,8 +427,8 @@ function Editor({ place, board, run, pending, canEdit, canPublish, siteUrl, dele
 
           <div className="mt-4 flex flex-col gap-2 border-t border-slate-100 pt-3">
             <PreviewLink id={place.id} dirty={dirty} />
-            <button type="button" disabled={!canPublish || blocked || !place.gate.passes || (live && !place.unpublishedChanges)} onClick={() => run(() => publishPlace(place.id, place.updatedAt), live ? "The page on the website is updated." : "Published. The page is on the website.")} className={`${PRIMARY} w-full`}>
-              {!place.gate.passes && <Lock size={14} aria-hidden />} {live ? (place.unpublishedChanges ? "Publish changes" : "Published") : "Publish"}
+            <button type="button" disabled={!publishable} onClick={publish} className={`${PRIMARY} w-full`}>
+              {!place.gate.passes && <Lock size={14} aria-hidden />} {publishLabel}
             </button>
             <p className="text-xs text-[#6b7399]">
               {!canPublish ? "Publishing needs the “publish locations” permission."
