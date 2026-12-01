@@ -41,8 +41,18 @@ async function loadSiteData(): Promise<SiteData> {
 
 const lacking = (rows: PageSeoRow[], ...ids: string[]) => rows.filter((r) => r.issues.some((i) => ids.includes(i.id))).length;
 
-async function Attention({ report, data, allowed }: { report: Promise<PageSeoRow[]>; data: SiteData; allowed: (href: string) => boolean }) {
-  const rows = await report;
+// Scoring every page costs server time, so it runs only when asked for (the button below adds ?check=1).
+// `report` is null until then, and the cards say what has not been checked.
+function CheckButton({ light = false }: { light?: boolean }) {
+  return (
+    <Link href="/admin/website?check=1" prefetch={false} scroll={false} className={`inline-flex min-h-11 w-fit items-center gap-2 rounded-full px-5 py-2 text-xs font-bold ${light ? "bg-white text-[#10163a] hover:bg-blue-50" : "bg-[#eef1fc] text-[#2a50c8] hover:bg-[#e2e7fb]"}`}>
+      <Search size={14} aria-hidden /> Check every page
+    </Link>
+  );
+}
+
+async function Attention({ report, data, allowed }: { report: Promise<PageSeoRow[]> | null; data: SiteData; allowed: (href: string) => boolean }) {
+  const rows = report ? await report : [];
   const items = attentionItems({
     newLeads: data.newLeads,
     ga4AndGtm: data.ga4AndGtm,
@@ -53,7 +63,7 @@ async function Attention({ report, data, allowed }: { report: Promise<PageSeoRow
   }).filter((i) => allowed(i.href));
   return (
     <>
-      <p className="mt-1 text-sm text-white/70">{attentionSummary(items.length)}</p>
+      <p className="mt-1 text-sm text-white/70">{attentionSummary(items.length, !!report)}</p>
       <ul className="mt-4 flex flex-col gap-2.5">
         {items.map((item) => {
           const { icon: Icon, tile } = ATTENTION_LOOK[item.kind];
@@ -69,6 +79,12 @@ async function Attention({ report, data, allowed }: { report: Promise<PageSeoRow
           );
         })}
       </ul>
+      {!report && (
+        <div className="mt-4 flex flex-col gap-2.5">
+          <p className="text-xs text-white/65">Broken links, page titles and descriptions have not been checked yet.</p>
+          <CheckButton light />
+        </div>
+      )}
     </>
   );
 }
@@ -82,6 +98,10 @@ function Bar({ label, value, gradient }: { label: string; value: number | null; 
   );
 }
 
+function ImagesBar({ data }: { data: SiteData }) {
+  return <Bar label="Library images with English and Arabic alt text" value={percent(data.imagesWithAlt, data.images)} gradient="from-[#ffcb47] to-[#e08a00]" />;
+}
+
 async function Health({ report, data }: { report: Promise<PageSeoRow[]>; data: SiteData }) {
   const rows = await report;
   const score = rows.length ? Math.round(rows.reduce((s, r) => s + r.score, 0) / rows.length) : null;
@@ -90,7 +110,7 @@ async function Health({ report, data }: { report: Promise<PageSeoRow[]>; data: S
     <div className="mt-4 flex flex-col gap-4">
       <Bar label="Average SEO score" value={score} gradient="from-[#4fb4ff] to-[#2a50c8]" />
       <Bar label="Pages with Arabic SEO title and description" value={arabic} gradient="from-[#ff7ab8] to-[#c02686]" />
-      <Bar label="Library images with English and Arabic alt text" value={percent(data.imagesWithAlt, data.images)} gradient="from-[#ffcb47] to-[#e08a00]" />
+      <ImagesBar data={data} />
     </div>
   );
 }
@@ -117,7 +137,8 @@ function Ring({ value }: { value: number | null }) {
   );
 }
 
-export default async function ControlCenterHome() {
+export default async function ControlCenterHome({ searchParams }: { searchParams: Promise<{ [key: string]: string | string[] | undefined }> }) {
+  const checkPages = (await searchParams).check === "1";
   const admin = await requireEmployee("ADMIN");
   const isSuperAdmin = admin.role === "SUPER_ADMIN";
   const allowed = (href: string) => leafAllowed(href, admin.adminSections, isSuperAdmin);
@@ -126,8 +147,8 @@ export default async function ControlCenterHome() {
     prisma.cmsPage.findMany({ where: { deletedAt: null }, orderBy: { updatedAt: "desc" }, take: 4, select: { id: true, titleEn: true, titleAr: true, status: true, updatedAt: true } }),
     loadSiteData(),
   ]);
-  // Scoring every page takes a while, so the rest of the screen is shown first. Both cards below share this one run.
-  const report = seoReport();
+  // When asked for, the rest of the screen is shown first. Both cards below share this one run.
+  const report = checkPages ? seoReport() : null;
   const count = (status: string) => byStatus.find((s) => s.status === status)?._count._all ?? 0;
   const total = byStatus.reduce((n, s) => n + s._count._all, 0);
   const published = count("PUBLISHED");
@@ -145,7 +166,7 @@ export default async function ControlCenterHome() {
       <div className="mt-6 grid gap-4 lg:grid-cols-5">
         <section className="rounded-3xl bg-gradient-to-br from-[#11163d] via-[#1c2768] to-[#2b3fa6] p-6 shadow-lg shadow-indigo-900/15 lg:col-span-3">
           <h2 className="text-lg font-semibold text-white">Needs your attention</h2>
-          <Suspense fallback={<Waiting light />}><Attention report={report} data={data} allowed={allowed} /></Suspense>
+          <Suspense fallback={report ? <Waiting light /> : null}><Attention report={report} data={data} allowed={allowed} /></Suspense>
         </section>
         <section className={`${CARD} flex flex-wrap items-center justify-center gap-6 lg:col-span-2`} aria-label="Published pages">
           <Ring value={percent(published, total)} />
@@ -188,7 +209,15 @@ export default async function ControlCenterHome() {
         </section>
         <section className={CARD}>
           <h2 className="text-sm font-semibold text-[#10163a]">Site health</h2>
-          <Suspense fallback={<Waiting />}><Health report={report} data={data} /></Suspense>
+          {report ? (
+            <Suspense fallback={<Waiting />}><Health report={report} data={data} /></Suspense>
+          ) : (
+            <div className="mt-4 flex flex-col gap-4">
+              <ImagesBar data={data} />
+              <p className="text-xs text-[#6b7399]">SEO score and Arabic titles show after a check.</p>
+              <CheckButton />
+            </div>
+          )}
         </section>
       </div>
     </div>

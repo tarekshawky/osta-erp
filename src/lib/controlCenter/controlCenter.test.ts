@@ -74,9 +74,10 @@ describe("Control Center home", () => {
     expect(attentionItems({ ...none, pagesWithoutTitle: 806 })[0].title).toBe("806 pages have no SEO title");
   });
   it("counts the things in words that fit", () => {
-    expect(attentionSummary(0)).toBe("Nothing needs you right now.");
-    expect(attentionSummary(1)).toBe("1 thing needs you today.");
-    expect(attentionSummary(3)).toBe("3 things need you today.");
+    expect(attentionSummary(0, true)).toBe("Nothing needs you right now.");
+    expect(attentionSummary(0, false)).toBe("Nothing found in the quick checks.");
+    expect(attentionSummary(1, true)).toBe("1 thing needs you today.");
+    expect(attentionSummary(3, false)).toBe("3 things need you today.");
   });
   it("never rounds up to 100%, and has no figure for nothing", () => {
     expect(percent(805, 806)).toBe(99);

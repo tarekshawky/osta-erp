@@ -27,8 +27,10 @@ export function attentionItems(c: AttentionCounts): AttentionItem[] {
   return items.filter((i): i is AttentionItem => !!i);
 }
 
-export function attentionSummary(n: number): string {
-  return n === 0 ? "Nothing needs you right now." : n === 1 ? "1 thing needs you today." : `${n} things need you today.`;
+// Until the pages have been checked, an empty list must not read as "all clear".
+export function attentionSummary(n: number, pagesChecked: boolean): string {
+  if (n === 0) return pagesChecked ? "Nothing needs you right now." : "Nothing found in the quick checks.";
+  return n === 1 ? "1 thing needs you today." : `${n} things need you today.`;
 }
 
 // Whole percent, rounded down so 100% only ever means all of them; nothing to count gives null.

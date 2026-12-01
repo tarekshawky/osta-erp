@@ -8,7 +8,31 @@ const legacyDomain = process.env.LEGACY_JOBS_DOMAIN?.trim();
 const newBase = (process.env.PUBLIC_JOBS_BASE_URL?.trim() || process.env.SITE_URL?.trim())?.replace(/\/+$/, "");
 const jobsPath = process.env.PUBLIC_JOBS_PATH?.trim() ? `/${process.env.PUBLIC_JOBS_PATH.trim().replace(/^\/+|\/+$/g, "")}` : "/join-osta-team/jobs";
 
+// Files the running server never reads. Next's tracing picks up the whole project (a path is built from process.cwd() in the
+// generated Prisma client), so without this every function carries them, and every deployment stores them again.
+// CAREFUL: these patterns match anywhere in a path, also inside node_modules. "./data/**" once removed
+// @puppeteer/browsers/lib/browser-data, which the PDF maker needs. Name our own files precisely.
+const notReadAtRunTime = [
+  "./design-mockup/**",
+  "./docs/{ADMIN_GUIDE,JOBS_MODULE}.md",
+  "./data/{price-list,price-list-raw,service-catalogue}.json", // read only by the import scripts, which are run by hand
+  "./scripts/{gen-contract-assets,generic-booking-type-text,import-,migrateInlineImages,seed}*",
+  "./tsconfig.tsbuildinfo",
+  "./package-lock.json",
+  "./.env*", // settings come from the host
+  // TypeScript sources: the server runs the compiled files in .next
+  "./src/app/**/*.{ts,tsx}",
+  "./src/components/**/*.{ts,tsx}",
+  "./src/lib/**/*.{ts,tsx}",
+  // Prisma's edge and WebAssembly builds: every route here runs on Node with the native engine
+  "./src/generated/*/query_engine_bg.*",
+  "./src/generated/*/{edge,wasm}.js",
+  "./src/generated/*/wasm-*.mjs",
+  "./src/generated/*/runtime/{edge,edge-esm,react-native,wasm-compiler-edge,wasm-engine-edge}.js",
+];
+
 const nextConfig: NextConfig = {
+  outputFileTracingExcludes: { "/*": notReadAtRunTime },
   poweredByHeader: false, // do not announce the framework in every response
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders() }];
