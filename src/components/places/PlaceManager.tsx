@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { AlertTriangle, ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, History, Lock, Plus, Trash2, X } from "lucide-react";
-import { createPlace, deletePlace, listVersions, movePlaceInOrder, restoreVersion, savePlace, setConfirmation, setStage, type PlaceResult } from "@/app/admin/website/location-manager/actions";
+import { createPlace, deletePlace, listVersions, movePlaceInOrder, placePreviewUrl, publishPlace, restoreVersion, savePlace, setConfirmation, setStage, unpublishPlace, type PlaceResult } from "@/app/admin/website/location-manager/actions";
+import { withStarter } from "@/lib/places/starter";
 import { ImageUploadField } from "@/components/ImageUploadField";
 import type { Board, EmirateRow, PlaceRow } from "@/lib/places/data";
 import { COVERAGE, COVERAGE_LABEL, DESCRIPTION_MAX, DESCRIPTION_MIN, TITLE_MAX, placePath, slugFrom, type Coverage, type PlaceInputValue, type TextKey } from "@/lib/places/places";
@@ -53,7 +54,7 @@ function AddNearby({ emirate, run, pending, added }: { emirate: EmirateRow; run:
   const ready = !!nameEn.trim() && !!nameAr.trim() && !!slugFrom(nameEn);
   const add = () => {
     if (!ready || pending) return;
-    run(() => createPlace({ kind: "area", emirateId: emirate.id, parentId: null, nameEn, nameAr, slug: slugFrom(nameEn) }), "Area added and ticked. Press Save to keep the link.", (r) => {
+    run(() => createPlace({ kind: "area", emirateId: emirate.id, parentId: null, nameEn, nameAr, slug: slugFrom(nameEn) }), "Area added with its “Coming soon” page, and ticked. Press Save to keep the link.", (r) => {
       added(r.id!);
       setNameEn("");
       setNameAr("");
@@ -148,7 +149,7 @@ function NewPlace({ adding, board, change, cancel, run, pending, mayLeave, creat
   const emirate = board.emirates.find((e) => e.id === adding.emirateId)!;
   const parent = board.places.find((p) => p.id === adding.parentId);
   return (
-    <form className={CARD} onSubmit={(e) => { e.preventDefault(); if (!mayLeave()) return; run(() => createPlace(adding), "Added as Coming soon. Fill in its details.", (r) => created(r.id!)); }}>
+    <form className={CARD} onSubmit={(e) => { e.preventDefault(); if (!mayLeave()) return; run(() => createPlace(adding), "Added. Its page now opens on the website as “Coming soon”, hidden from Google.", (r) => created(r.id!)); }}>
       <div className="flex items-start justify-between gap-3">
         <h2 className="text-base font-bold text-[#10163a]">New {adding.kind} in {parent ? `${parent.nameEn}, ` : ""}{emirate.nameEn}</h2>
         <button type="button" onClick={cancel} aria-label="Close" className="flex h-9 w-9 items-center justify-center"><X size={16} /></button>
@@ -165,8 +166,21 @@ function NewPlace({ adding, board, change, cancel, run, pending, mayLeave, creat
   );
 }
 
-function Editor({ place, board, run, pending, canEdit, canPublish, deleted, onDirty }: {
-  place: PlaceRow; board: Board; run: Run; pending: boolean; canEdit: boolean; canPublish: boolean; deleted: () => void; onDirty: (dirty: boolean) => void;
+// A look at the saved draft as the website would show it. The link is made first, then pressed, so no browser blocks it.
+function PreviewLink({ id, dirty }: { id: string; dirty: boolean }) {
+  const [state, setState] = useState<{ url?: string; error?: string; busy?: boolean }>({});
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <button type="button" disabled={dirty || state.busy} onClick={() => { setState({ busy: true }); void placePreviewUrl(id).then((r) => setState(r.ok ? { url: r.url } : { error: r.error })).catch(() => setState({ error: "Could not reach the server. Try again." })); }} className={SOFT}>{state.busy ? "Preparing…" : "Preview"}</button>
+      {state.url && <a href={state.url} target="_blank" rel="noopener noreferrer" className="text-xs font-bold text-[#2a50c8] underline">Open preview (15 minutes)</a>}
+      {state.error && <span role="alert" className="text-xs text-red-700">{state.error}</span>}
+      {dirty && <span className="text-xs text-[#6b7399]">Save first.</span>}
+    </div>
+  );
+}
+
+function Editor({ place, board, run, pending, canEdit, canPublish, siteUrl, deleted, onDirty }: {
+  place: PlaceRow; board: Board; run: Run; pending: boolean; canEdit: boolean; canPublish: boolean; siteUrl: string; deleted: () => void; onDirty: (dirty: boolean) => void;
 }) {
   const [form, setForm] = useState<PlaceInputValue>(() => toInput(place));
   const [versions, setVersions] = useState<{ id: string; at: string; by: string }[] | null>(null);
@@ -194,6 +208,9 @@ function Editor({ place, board, run, pending, canEdit, canPublish, deleted, onDi
   const nearbyChoices = board.places.filter((p) => p.id !== place.id);
   const hasChildren = board.places.some((p) => p.parentId === place.id);
   const blocked = pending || dirty;
+  const live = !!place.publishedPath;
+  const starterNames = { en: [form.nameEn, parent?.nameEn ?? "", emirate?.nameEn ?? ""], ar: [form.nameAr, parent?.nameAr ?? "", emirate?.nameAr ?? ""] };
+  const emptyTitles = JSON.stringify(withStarter(form.text, starterNames)) !== JSON.stringify(form.text);
   // A chosen service that was unpublished, renamed or deleted, or an office that was closed, must stay visible so it can be removed.
   const staleServices = [...new Set([...place.services, ...form.services])].filter((slug) => !board.services.some((s) => s.slug === slug));
   const serviceChoices = [...board.services, ...staleServices.map((slug) => ({ slug, name: `${slug} (not published now: untick it)` }))];
@@ -221,7 +238,7 @@ function Editor({ place, board, run, pending, canEdit, canPublish, deleted, onDi
               <Field label="Name · العربية" rtl value={form.nameAr} onChange={(nameAr) => set({ nameAr })} />
             </div>
             <Field label="Address name" value={form.slug} onChange={(slug) => set({ slug })} />
-            <p dir="ltr" className="-mt-1 break-all text-xs text-[#6b7399]">Future address: {placePath(emirate?.slug ?? "", form.slug, parent?.slug)}</p>
+            <p dir="ltr" className="-mt-1 break-all text-xs text-[#6b7399]">{live ? "Address after publishing" : "Address on the website"}: {placePath(emirate?.slug ?? "", form.slug, parent?.slug)}</p>
             <div className="grid gap-3 md:grid-cols-2">
               <Field label="Team responsible" value={form.team} onChange={(team) => set({ team })} />
               <label className="block"><span className={LABEL}>Nearest office</span>
@@ -263,6 +280,9 @@ function Editor({ place, board, run, pending, canEdit, canPublish, deleted, onDi
           </Section>
 
           <Section title="Page text" hint="Only what is true for this place. Shared text such as warranty and booking steps is not typed here.">
+            {emptyTitles && (
+              <button type="button" onClick={() => setForm((f) => ({ ...f, text: withStarter(f.text, starterNames) }))} className={`${SOFT} w-fit`}><Plus size={13} aria-hidden /> Fill the empty titles and descriptions</button>
+            )}
             {pair("Main heading (H1)", "h1")}
             {pair("Short direct answer", "answer", true)}
             {pair("Osta in this area", "intro", true)}
@@ -339,9 +359,22 @@ function Editor({ place, board, run, pending, canEdit, canPublish, deleted, onDi
         <section className={CARD} aria-label="Content stage">
           <h2 className="text-sm font-bold text-[#10163a]">Content</h2>
           <p className="mt-0.5 text-xs text-[#6b7399]">Draft → Review → Published</p>
+          {live && (
+            <p className="mt-2 text-xs text-[#10163a]">
+              On the website since {place.publishedAt ? day(place.publishedAt) : "—"}{place.publishedByName ? ` · ${place.publishedByName}` : ""}.{" "}
+              {siteUrl && <a href={`${siteUrl}${place.publishedPath}`} target="_blank" rel="noopener noreferrer" className="font-bold text-[#2a50c8] underline">Open the page</a>}
+            </p>
+          )}
+          {!live && siteUrl && (
+            <p className="mt-2 text-xs text-[#10163a]">
+              Its address already opens as a “Coming soon” page, hidden from Google, with none of this draft on it.{" "}
+              <a href={`${siteUrl}${place.path.replace(/\/+$/, "")}`} target="_blank" rel="noopener noreferrer" className="font-bold text-[#2a50c8] underline">Open it</a>
+            </p>
+          )}
+          {place.unpublishedChanges && <p role="status" className="mt-1 text-xs font-semibold text-amber-700">Saved changes are not on the website yet. Press “Publish changes”.</p>}
           <div className="mt-3 flex flex-wrap gap-2">
             {(["draft", "review"] as const).map((s) => <button key={s} type="button" aria-pressed={place.stage === s} disabled={!canEdit || blocked || place.stage === s} onClick={() => run(() => setStage(place.id, s), s === "review" ? "Sent to review." : "Back to draft.")} className={`${SOFT} capitalize ${place.stage === s ? "!bg-[#10163a] !text-white !opacity-100" : ""}`}>{s}</button>)}
-            <button type="button" disabled className={SOFT}><Lock size={12} aria-hidden /> Published</button>
+            <span className={`${SOFT} ${live ? "!bg-emerald-700 !text-white" : "opacity-50"}`}>{live ? <Check size={12} aria-hidden /> : <Lock size={12} aria-hidden />} Published</span>
           </div>
         </section>
 
@@ -386,8 +419,22 @@ function Editor({ place, board, run, pending, canEdit, canPublish, deleted, onDi
             </div>
           )}
 
-          <button type="button" disabled className={`${PRIMARY} mt-4 w-full`}><Lock size={14} aria-hidden /> Publish</button>
-          <p className="mt-2 text-xs text-[#6b7399]">Publishing opens when the area pages are built on the website (next step). Nothing here is visible to visitors. The canonical address and structured data will be checked then.</p>
+          <div className="mt-4 flex flex-col gap-2 border-t border-slate-100 pt-3">
+            <PreviewLink id={place.id} dirty={dirty} />
+            <button type="button" disabled={!canPublish || blocked || !place.gate.passes || (live && !place.unpublishedChanges)} onClick={() => run(() => publishPlace(place.id, place.updatedAt), live ? "The page on the website is updated." : "Published. The page is on the website.")} className={`${PRIMARY} w-full`}>
+              {!place.gate.passes && <Lock size={14} aria-hidden />} {live ? (place.unpublishedChanges ? "Publish changes" : "Published") : "Publish"}
+            </button>
+            <p className="text-xs text-[#6b7399]">
+              {!canPublish ? "Publishing needs the “publish locations” permission."
+                : dirty ? "Save your changes first."
+                : !place.gate.passes ? "Publish opens when everything above passes."
+                : live ? "Saving does not change the live page until you publish again."
+                : "Publishing replaces the “Coming soon” page with this one and lets Google list it."}
+            </p>
+            {live && canPublish && (
+              <button type="button" disabled={pending} onClick={() => run(() => unpublishPlace(place.id), "Unpublished. Its address now says “Coming soon”.")} className="min-h-9 w-fit text-xs font-bold text-red-600 disabled:opacity-40">Unpublish</button>
+            )}
+          </div>
         </section>
 
         <section className={CARD} aria-label="History">
@@ -402,7 +449,7 @@ function Editor({ place, board, run, pending, canEdit, canPublish, deleted, onDi
               ))}
             </ul>
           )}
-          {canPublish && (
+          {canPublish && !live && (
             <button type="button" disabled={pending} onClick={() => window.confirm(`Delete “${place.nameEn}” and its history? This cannot be undone.`) && run(() => deletePlace(place.id), "Deleted.", deleted)} className="mt-3 flex min-h-9 items-center gap-1.5 text-xs font-bold text-red-600"><Trash2 size={13} aria-hidden /> Delete this place</button>
           )}
         </section>
@@ -411,7 +458,7 @@ function Editor({ place, board, run, pending, canEdit, canPublish, deleted, onDi
   );
 }
 
-export function PlaceManager({ board, canEdit, canPublish }: { board: Board; canEdit: boolean; canPublish: boolean }) {
+export function PlaceManager({ board, canEdit, canPublish, siteUrl }: { board: Board; canEdit: boolean; canPublish: boolean; siteUrl: string }) {
   const [pending, start] = useTransition();
   const [selected, setSelected] = useState<string | null>(board.places[0]?.id ?? null);
   const [adding, setAdding] = useState<Adding | null>(null);
@@ -464,7 +511,7 @@ export function PlaceManager({ board, canEdit, canPublish }: { board: Board; can
         {/* The editor stays mounted while a new place is typed, so unsaved changes are not lost. A save gives it a new key. */}
         {place && (
           <div className={adding ? "hidden" : "contents"}>
-            <Editor key={`${place.id}:${place.updatedAt}`} place={place} board={board} run={run} pending={pending} canEdit={canEdit} canPublish={canPublish} deleted={() => setSelected(null)} onDirty={onDirty} />
+            <Editor key={`${place.id}:${place.updatedAt}`} place={place} board={board} run={run} pending={pending} canEdit={canEdit} canPublish={canPublish} siteUrl={siteUrl} deleted={() => setSelected(null)} onDirty={onDirty} />
           </div>
         )}
         {!place && !adding && <p className={`${CARD} text-sm text-[#6b7399]`}>{board.places.length ? "Choose a place on the left." : "No areas yet. Press “+ Area” beside an emirate to add the first one. It starts as Coming soon and nothing is shown on the website."}</p>}

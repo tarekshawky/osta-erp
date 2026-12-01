@@ -1956,7 +1956,13 @@ model Place {
   text                    Json           @default("{}")
   facts                   Json           @default("[]") // [{ textEn, textAr, source }]
   faqs                    Json           @default("[]") // [{ questionEn, questionAr, answerEn, answerAr }]
-  stage                   String         @default("draft") // draft | review (publishing arrives with the public pages)
+  stage                   String         @default("draft") // draft | review
+  // What visitors see: a copy taken when "Publish" was pressed. Saving the place changes nothing on the website until it
+  // is published again. publishedPath is empty while the place is not on the website.
+  publication             Json?
+  publishedPath           String         @default("")
+  publishedAt             DateTime?
+  publishedByName         String         @default("")
   // Set only by the two confirm buttons, and cleared by the server when what they cover changes.
   coverageConfirmedAt     DateTime?
   coverageConfirmedByName String         @default("")
@@ -1972,6 +1978,7 @@ model Place {
 
   @@unique([emirateId, slug])
   @@index([emirateId, parentId, sortOrder])
+  @@index([publishedPath])
 }
 
 model PlaceVersion {

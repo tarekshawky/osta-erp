@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { parseBlocks } from "@/lib/cms/blocks";
 import { pageText } from "@/lib/seo/similarity";
+import { hasUnpublishedChanges, readPublication } from "./publication";
 import { maskedAnswer, ownText, placePath, qualityGate, readFacts, readFaqs, readText, type Coverage, type Gate, type OtherPage, type PlaceInputValue } from "./places";
 
 export type PlaceRow = PlaceInputValue & {
@@ -15,6 +16,10 @@ export type PlaceRow = PlaceInputValue & {
   updatedAt: string;
   updatedByName: string;
   gate: Gate;
+  publishedPath: string; // "" while the place is not on the website
+  publishedAt: string | null;
+  publishedByName: string;
+  unpublishedChanges: boolean; // saved since it was published, in a way visitors could notice
 };
 export type EmirateRow = { id: string; slug: string; nameEn: string; nameAr: string; hasPage: boolean };
 export type Board = {
@@ -88,6 +93,8 @@ export async function loadBoard(): Promise<Board> {
       coverageConfirmedAt: p.coverageConfirmedAt?.toISOString() ?? null, coverageConfirmedByName: p.coverageConfirmedByName,
       claimsCheckedAt: p.claimsCheckedAt?.toISOString() ?? null, claimsCheckedByName: p.claimsCheckedByName,
       updatedAt: p.updatedAt.toISOString(), updatedByName: p.updatedByName, gate,
+      publishedPath: p.publishedPath, publishedAt: p.publishedAt?.toISOString() ?? null, publishedByName: p.publishedByName,
+      unpublishedChanges: !!p.publishedPath && hasUnpublishedChanges(readPublication(p.publication)?.content ?? content, content),
     };
   });
 
