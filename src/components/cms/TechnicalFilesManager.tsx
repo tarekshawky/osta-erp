@@ -7,7 +7,7 @@ import { AI_POLICIES, buildRobotsTxt, type AiPolicy } from "@/lib/site/technical
 
 type Initial = {
   aiPolicy: AiPolicy; robotsExtra: string;
-  llms: { enabled: boolean; content: string }; ads: { enabled: boolean; content: string }; security: { enabled: boolean; content: string };
+  llms: { enabled: boolean; content: string }; llmsFull: { enabled: boolean; content: string }; ads: { enabled: boolean; content: string }; security: { enabled: boolean; content: string };
 };
 
 const mono = "w-full rounded-lg border border-slate-200 bg-white p-3 font-mono text-xs leading-relaxed text-slate-800 outline-none focus:border-blue-400 min-h-40";
@@ -32,6 +32,7 @@ export function TechnicalFilesManager({ origin, allowIndexing, canSeo, canOwner,
   const [policy, setPolicy] = useState<AiPolicy>(initial.aiPolicy);
   const [robots, setRobots] = useState(initial.robotsExtra);
   const [llms, setLlms] = useState(initial.llms);
+  const [llmsFull, setLlmsFull] = useState(initial.llmsFull);
   const [ads, setAds] = useState(initial.ads);
   const [security, setSecurity] = useState(initial.security);
   const [errors, setErrors] = useState<Record<string, string | null>>({});
@@ -89,6 +90,13 @@ export function TechnicalFilesManager({ origin, allowIndexing, canSeo, canOwner,
           <button type="button" disabled={pending || !canSeo} onClick={() => startTransition(async () => { const r = await generateLlmsDraft(); if (r.ok && r.text) { setLlms((l) => ({ ...l, content: r.text! })); showToast("Draft generated: review it, then save."); } else showToast(r.error ?? "Could not generate.", "error"); })} className="mt-3 rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 disabled:opacity-50">Generate from my site</button>
         </div>
         {err("llms")}
+      </Card>
+
+      <Card title="llms-full.txt" path="/llms-full.txt" origin={origin} hint="The long version of llms.txt: complete facts and guidance for AI assistants that want the whole story. Link to it from llms.txt.">
+        {toggle(llmsFull.enabled, (enabled) => setLlmsFull({ ...llmsFull, enabled }), !canSeo)}
+        <textarea spellCheck={false} className={mono} value={llmsFull.content} disabled={!canSeo} onChange={(e) => setLlmsFull({ ...llmsFull, content: e.target.value })} placeholder="# Your business: full knowledge file…" />
+        {saveBtn(() => save("llms-full", llmsFull, llmsFull.enabled ? "llms-full.txt saved and published." : "llms-full.txt saved (not published)."), !canSeo)}
+        {err("llms-full")}
       </Card>
 
       <Card title="ads.txt" path="/ads.txt" origin={origin} hint="Lists who is allowed to sell advertising on your site. Only needed if you show ads. Owner only.">

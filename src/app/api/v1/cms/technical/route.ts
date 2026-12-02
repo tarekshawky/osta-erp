@@ -20,6 +20,7 @@ export async function GET() {
     aiPolicy: isAiPolicy(policy) ? policy : "allow",
     robotsExtra: by.get("robots")?.content ?? "",
     llms: on("llms"),
+    llmsFull: on("llms-full"),
     ads: on("ads"),
     security: on("security"),
   });

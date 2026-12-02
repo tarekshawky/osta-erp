@@ -31,6 +31,7 @@ export default async function TechnicalFilesPage() {
             aiPolicy: isAiPolicy(policy) ? policy : "allow",
             robotsExtra: by.get("robots")?.content ?? "",
             llms: { enabled: by.get("llms")?.enabled ?? false, content: by.get("llms")?.content ?? "" },
+            llmsFull: { enabled: by.get("llms-full")?.enabled ?? false, content: by.get("llms-full")?.content ?? "" },
             ads: { enabled: by.get("ads")?.enabled ?? false, content: by.get("ads")?.content ?? "" },
             security: { enabled: by.get("security")?.enabled ?? false, content: by.get("security")?.content ?? "" },
           }}

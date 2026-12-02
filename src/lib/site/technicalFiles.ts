@@ -1,7 +1,7 @@
 // Plain-text files served by the public site: robots.txt, llms.txt, ads.txt and security.txt. Pure functions, shared
 // (copied) with the public site, so what the admin previews is exactly what is served.
 
-export const TECHNICAL_KEYS = ["ai-crawlers", "robots", "llms", "ads", "security"] as const;
+export const TECHNICAL_KEYS = ["ai-crawlers", "robots", "llms", "llms-full", "ads", "security"] as const;
 export type TechnicalKey = (typeof TECHNICAL_KEYS)[number];
 export const MAX_FILE_CHARS = 100_000;
 
