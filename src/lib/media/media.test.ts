@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import sharp from "sharp";
-import { MediaError, pickVariant, processImage, sanitizeFileName, textUsesAsset } from "./process";
+import { MediaError, ON_DEMAND_WIDTHS, pickVariant, processImage, sanitizeFileName, shrinkVariant, textUsesAsset } from "./process";
 
 const png = (w: number, h: number) => sharp({ create: { width: w, height: h, channels: 3, background: { r: 30, g: 90, b: 200 } } }).png().toBuffer();
 
@@ -55,4 +55,16 @@ describe("names and usage matching", () => {
     expect(textUsesAsset('{"imageUrl":"https://admin.example.com/api/media/abc123?w=960"}', "abc123")).toBe(true);
     expect(textUsesAsset('{"imageUrl":"https://x.com/other.jpg"}', "abc123")).toBe(false);
   });
+});
+
+describe("shrinkVariant", () => {
+  it("makes a smaller WebP copy and never upscales", async () => {
+    const out = await processImage(await png(1000, 500));
+    const base = out.variants.find((v) => v.width === 480)!;
+    const small = await shrinkVariant(base.data, 240);
+    expect([small.width, small.height, small.format]).toEqual([240, 120, "webp"]);
+    expect((await sharp(small.data).metadata()).width).toBe(240);
+    expect((await shrinkVariant(base.data, 640)).width).toBe(480);
+  });
+  it("is only offered for the phone sizes", () => expect(ON_DEMAND_WIDTHS).toEqual([240, 640]));
 });

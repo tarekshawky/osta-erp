@@ -6,6 +6,10 @@ export const MAX_PIXELS = 40_000_000;
 // SVG is deliberately excluded (it can carry script).
 export const ALLOWED_FORMATS = ["jpeg", "png", "webp", "gif", "avif"];
 export const VARIANT_WIDTHS = [480, 960, 1600, 2400];
+// Small sizes for phones (a logo, a picture in a narrow column). They are not made at upload: the first request for one makes it from the
+// next wider stored size and keeps it (see the image route), so older pictures get them too. Only these widths, so nobody can fill the
+// database by asking for odd sizes.
+export const ON_DEMAND_WIDTHS = [240, 640];
 
 export type Variant = { width: number; height: number; format: "webp"; bytes: number; data: Buffer };
 export type ProcessedImage = { width: number; height: number; originalFormat: string; variants: Variant[] };
@@ -43,6 +47,12 @@ export async function processImage(input: Buffer): Promise<ProcessedImage> {
     variants.push({ width: info.width, height: info.height, format: "webp", bytes: data.length, data });
   }
   return { width, height, originalFormat: meta.format, variants };
+}
+
+// A smaller copy of a stored WebP variant (never upscaled).
+export async function shrinkVariant(source: Buffer, width: number): Promise<Variant> {
+  const { data, info } = await sharp(source, { limitInputPixels: MAX_PIXELS }).resize({ width, withoutEnlargement: true }).webp({ quality: 80 }).toBuffer({ resolveWithObject: true });
+  return { width: info.width, height: info.height, format: "webp", bytes: data.length, data };
 }
 
 // Smallest variant that is at least `want` wide; otherwise the largest. With no width asked: up to 1600.
