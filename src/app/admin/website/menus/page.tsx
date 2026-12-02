@@ -24,8 +24,8 @@ const SITE_ROUTES: [string, string, string][] = [
   ["/", "Home", "الرئيسية"], ["/services", "Services", "الخدمات"], ["/pricing", "Pricing & booking", "الأسعار"], ["/blog", "Blog", "المدونة"],
   ["/about", "About Us", "من نحن"], ["/contact", "Contact", "تواصل معنا"], ["/policies", "Policies & Legal", "السياسات والشؤون القانونية"],
 ];
-const OTHER_ROUTES = ["/login", "/signup", "/more", "/join-osta-team", "/dashboard", "/profile", "/orders", "/invoices", "/duct-quote", "/split-quote", "/forgot-password", "/llms.txt", "/ads.txt", "/robots.txt", "/sitemap.xml"];
-const ROUTE_PREFIXES = ["/orders/", "/dashboard/", "/invoices/", "/join-osta-team/", "/blog/category/", "/quote/", "/agreement/", "/agreements/", "/duct-quote/", "/split-quote/"];
+const OTHER_ROUTES = ["/login", "/signup", "/more", "/join-osta-team", "/dashboard", "/profile", "/orders", "/invoices", "/duct-quote", "/split-quote", "/forgot-password", "/knowledge", "/llms.txt", "/ads.txt", "/robots.txt", "/sitemap.xml"];
+const ROUTE_PREFIXES = ["/orders/", "/dashboard/", "/invoices/", "/join-osta-team/", "/blog/category/", "/knowledge/", "/quote/", "/agreement/", "/agreements/", "/duct-quote/", "/split-quote/"];
 
 export default async function MenusPage() {
   await requireEmployee("ADMIN");
