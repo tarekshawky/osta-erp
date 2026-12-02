@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { loadPublicPackages } from "@/lib/maintenance/data";
-import { autoLines, buildLlmsTxt, isPublicEntry, readiness, type BranchFacts, type SyncData } from "./knowledge";
+import { autoLines, buildLlmsTxt, readiness, type BranchFacts, type SyncData } from "./knowledge";
+import { audienceOf, plainBody } from "./platform";
 import { PAGE_KEY, pageSetting, publicKnowledge, type PublicKnowledge } from "./publicView";
 
 // Where the public website is, for the admin's "open the page" link.
@@ -36,6 +37,9 @@ export async function loadSyncData(): Promise<SyncData & { branches: BranchFacts
   };
 }
 
+// What the website shows: published, checked, complete, public, in a shown section, and (until the website can show one-language entries) in both languages.
+const isPublic = (e: Parameters<typeof audienceOf>[0] & { langMode?: string }) => audienceOf(e, true) === "public" && (e.langMode ?? "both") === "both";
+
 // Everything the Knowledge Center screen shows.
 export async function loadKnowledgeCenter() {
   const [sections, sync, pageRow] = await Promise.all([
@@ -48,7 +52,8 @@ export async function loadKnowledgeCenter() {
     id: s.id, key: s.key, titleEn: s.titleEn, titleAr: s.titleAr, auto: s.auto, visible: s.visible,
     autoLines: autoLines(s.auto, sync),
     entries: s.entries.map((e) => ({
-      id: e.id, sectionId: e.sectionId, type: e.type, titleEn: e.titleEn, titleAr: e.titleAr, bodyEn: e.bodyEn, bodyAr: e.bodyAr, sourceUrl: e.sourceUrl,
+      id: e.id, sectionId: e.sectionId, type: e.type, titleEn: e.titleEn, titleAr: e.titleAr, bodyEn: plainBody(e).en, bodyAr: plainBody(e).ar, sourceUrl: e.sourceUrl,
+      contentEn: e.contentEn, contentAr: e.contentAr, langMode: e.langMode, status: e.status, visibility: e.visibility,
       verifiedAt: e.verifiedAt?.toISOString() ?? null, verifiedByName: e.verifiedByName, visible: e.visible, schemaOn: e.schemaOn, note: e.note, updatedAt: e.updatedAt.toISOString(),
     })),
   }));
@@ -58,15 +63,15 @@ export async function loadKnowledgeCenter() {
   });
 
   // The preview holds exactly what is public: the lines read from other screens, then the checked entries.
-  const published = view.filter((s) => s.visible).map((s) => ({ title: s.titleEn, lines: [...s.autoLines, ...s.entries.filter((e) => isPublicEntry(e, true))] }));
-  const about = view.filter((s) => s.visible).flatMap((s) => s.entries.filter((e) => e.titleEn === "About Osta Services" && isPublicEntry(e, true)))[0];
+  const published = view.filter((s) => s.visible).map((s) => ({ title: s.titleEn, lines: [...s.autoLines, ...s.entries.filter((e) => isPublic(e))] }));
+  const about = view.filter((s) => s.visible).flatMap((s) => s.entries.filter((e) => e.titleEn === "About Osta Services" && isPublic(e)))[0];
   const origin = publicSiteUrl();
   const llmsText = buildLlmsTxt({ siteName: "Osta Services (خدمات آسطا)", summary: about?.bodyEn ?? "", origin, sections: published });
 
   const page = {
     ...pageSetting(pageRow),
     url: `${origin}/knowledge-center`,
-    checked: view.filter((s) => s.visible).reduce((n, s) => n + s.entries.filter((e) => isPublicEntry(e, true)).length, 0),
+    checked: view.filter((s) => s.visible).reduce((n, s) => n + s.entries.filter((e) => isPublic(e)).length, 0),
     synced: view.filter((s) => s.visible).reduce((n, s) => n + s.autoLines.length, 0),
   };
   return { sections: view, checks, llmsText, origin, now: now.toISOString(), page };

@@ -2897,40 +2897,92 @@ model LegalField {
 
 // A group of facts shown together. `auto` names a screen whose data is added to the section ("" | contact | packages | areas | profiles).
 model KnowledgeSection {
-  id        String           @id @default(cuid())
-  key       String           @unique
-  titleEn   String
-  titleAr   String
-  auto      String           @default("")
-  visible   Boolean          @default(true)
-  sortOrder Int              @default(0)
-  entries   KnowledgeEntry[]
-  createdAt DateTime         @default(now())
-  updatedAt DateTime         @default(now()) @updatedAt
+  id            String             @id @default(cuid())
+  key           String             @unique
+  // A section can sit inside another one, to any depth. Null = a top-level section.
+  parentId      String?
+  parent        KnowledgeSection?  @relation("KnowledgeTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children      KnowledgeSection[] @relation("KnowledgeTree")
+  titleEn       String
+  titleAr       String
+  descriptionEn String             @default("")
+  descriptionAr String             @default("")
+  auto          String             @default("")
+  visible       Boolean            @default(true)
+  sortOrder     Int                @default(0)
+  entries       KnowledgeEntry[]
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @default(now()) @updatedAt
+
+  @@index([parentId, sortOrder])
 }
 
 // One fact, question, service or guide. It is public only when complete in both languages, with a source page, and verifiedAt set;
 // changing its text clears verifiedAt.
 model KnowledgeEntry {
-  id             String           @id @default(cuid())
+  id             String             @id @default(cuid())
   sectionId      String
-  section        KnowledgeSection @relation(fields: [sectionId], references: [id], onDelete: Restrict)
-  type           String           @default("FAQ") // FACT | FAQ | SERVICE | AREA | POLICY | GUIDE | COMPARISON | PROFILE
+  section        KnowledgeSection   @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  type           String             @default("FAQ") // FACT | FAQ | SERVICE | AREA | POLICY | GUIDE | COMPARISON | PROFILE
   titleEn        String
-  titleAr        String           @default("")
-  bodyEn         String           @default("")
-  bodyAr         String           @default("")
-  sourceUrl      String           @default("")
+  titleAr        String             @default("")
+  bodyEn         String             @default("")
+  bodyAr         String             @default("")
+  sourceUrl      String             @default("")
   verifiedAt     DateTime?
-  verifiedByName String           @default("")
-  visible        Boolean          @default(true)
-  schemaOn       Boolean          @default(true)
-  note           String           @default("") // private: why it is held back, what to check
-  sortOrder      Int              @default(0)
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime         @default(now()) @updatedAt
+  verifiedByName String             @default("")
+  visible        Boolean            @default(true)
+  schemaOn       Boolean            @default(true)
+  note           String             @default("") // private: why it is held back, what to check
+  sortOrder      Int                @default(0)
+  // ---- the knowledge platform (every column has a default, so entries made before it keep working exactly as they were) ----
+  // Rich text for long articles (sanitized HTML). bodyEn / bodyAr stay the plain text of it (what llms.txt and the JSON feed read), kept in sync on save.
+  contentEn      String             @default("")
+  contentAr      String             @default("")
+  // both = needs English and Arabic; en / ar = an entry that exists in one language only
+  langMode       String             @default("both")
+  status         String             @default("PUBLISHED") // DRAFT | REVIEW | PUBLISHED | ARCHIVED (older entries stay as they are: PUBLISHED + the visible switch)
+  visibility     String             @default("PUBLIC") // PUBLIC (website + search) | AI_ONLY (assistants, not shown) | INTERNAL (staff only, never leaves the admin)
+  slug           String             @default("") // the entry's address on the public Knowledge Center
+  tags           String[]           @default([])
+  relatedIds     String[]           @default([]) // other entries
+  serviceSlugs   String[]           @default([]) // website service pages this entry is about
+  placeIds       String[]           @default([]) // Location Manager places this entry is about
+  topics         String[]           @default([])
+  attachments    Json               @default("[]") // [{ url, name, kind }] files and videos from the media library
+  reviewDueAt    DateTime?
+  approvedAt     DateTime?
+  approvedByName String             @default("")
+  updatedByName  String             @default("")
+  versions       KnowledgeVersion[]
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @default(now()) @updatedAt
 
   @@index([sectionId, sortOrder])
+  @@index([status, visibility])
+  @@index([updatedAt])
+}
+
+// A saved copy of an entry each time it changes, so an earlier text can be read and brought back.
+model KnowledgeVersion {
+  id            String         @id @default(cuid())
+  entryId       String
+  entry         KnowledgeEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  content       Json
+  note          String         @default("")
+  changedByName String         @default("")
+  createdAt     DateTime       @default(now())
+
+  @@index([entryId, createdAt])
+}
+
+// Kinds of entry the administrators add themselves, beside the built-in ones (Fact, FAQ, Service …).
+model KnowledgeEntryType {
+  key       String   @id
+  labelEn   String
+  labelAr   String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
 }
 
 // A booking sent from the website without an account. It is saved here before the visitor is taken to WhatsApp, so a request
