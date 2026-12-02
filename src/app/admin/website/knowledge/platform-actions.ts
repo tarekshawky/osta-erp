@@ -278,7 +278,9 @@ export async function saveSectionV2(id: string | null, input: SectionInput): Pro
     return { ok: true, id };
   }
   const last = await prisma.knowledgeSection.findFirst({ where: { parentId }, orderBy: { sortOrder: "desc" }, select: { sortOrder: true } });
-  const made = await prisma.knowledgeSection.create({ data: { titleEn, titleAr, descriptionEn, descriptionAr, parentId, key: `custom-${crypto.randomUUID()}`, sortOrder: (last?.sortOrder ?? -1) + 1 } });
+  // The key is the section's address on the public Knowledge Center (/knowledge/{key}): readable, and it never changes when the section is renamed.
+  const key = freeSlug(titleEn, (await prisma.knowledgeSection.findMany({ select: { key: true } })).map((k) => k.key));
+  const made = await prisma.knowledgeSection.create({ data: { titleEn, titleAr, descriptionEn, descriptionAr, parentId, key, sortOrder: (last?.sortOrder ?? -1) + 1 } });
   await writeAudit(g.admin, "knowledge.section.create", "KnowledgeSection", made.id, null, { titleEn, titleAr, parentId });
   touched();
   return { ok: true, id: made.id };

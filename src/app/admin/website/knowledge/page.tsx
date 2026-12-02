@@ -2,7 +2,7 @@ import { requireEmployee } from "@/lib/auth";
 import { guardPermission } from "@/lib/adminGuard";
 import { KnowledgeCenter } from "@/components/knowledge/KnowledgeCenter";
 import { loadKnowledgeCenter, type KnowledgeCenterData } from "@/lib/knowledge/data";
-import { loadPlatform, type PlatformData } from "@/lib/knowledge/platformData";
+import { ensureSlugs, loadPlatform, type PlatformData } from "@/lib/knowledge/platformData";
 import { prisma } from "@/lib/prisma";
 
 export default async function KnowledgePage() {
@@ -12,6 +12,8 @@ export default async function KnowledgePage() {
   let platform: PlatformData | null = null;
   let picks = { services: [] as { slug: string; nameEn: string }[], places: [] as { id: string; nameEn: string; emirate: string }[] };
   try {
+    // Entries from before the platform get their page address here, once.
+    await ensureSlugs();
     [data, platform] = await Promise.all([loadKnowledgeCenter(), loadPlatform({ page: 1, pageSize: 25 })]);
     const [services, places] = await Promise.all([
       prisma.servicePage.findMany({ where: { published: true }, orderBy: { displayOrder: "asc" }, select: { slug: true, nameEn: true } }),

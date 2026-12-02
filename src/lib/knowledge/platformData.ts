@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma";
 import { entryState, type EntryState } from "./knowledge";
-import { BUILTIN_TYPES, completeness, effectiveStatus, entriesWhere, pageOf, reviewState, sectionAndDescendants, versionSnapshot, type KnowledgeFilter, type ReviewState, type Status, type Visibility } from "./platform";
+import { BUILTIN_TYPES, completeness, freeSlug, effectiveStatus, entriesWhere, pageOf, reviewState, sectionAndDescendants, versionSnapshot, type KnowledgeFilter, type ReviewState, type Status, type Visibility } from "./platform";
 
 // The Knowledge Center's working screens: the tree of sections, one page of entries, and one entry in full. Large knowledge bases stay
 // fast because the list is a page (25 to 100 rows) read with its filters in the database, never the whole table.
@@ -95,3 +95,18 @@ export async function searchEntryTitles(q: string, exceptId?: string): Promise<{
 }
 
 export { versionSnapshot };
+
+// Entries made before the knowledge platform have no page address yet: give each one, from its title, so it can have a page on the website.
+// Safe to run again and again: it touches only entries without an address.
+export async function ensureSlugs(): Promise<number> {
+  const missing = await prisma.knowledgeEntry.findMany({ where: { slug: "" }, select: { id: true, titleEn: true, titleAr: true }, orderBy: { createdAt: "asc" }, take: 2000 });
+  if (!missing.length) return 0;
+  const taken = new Set((await prisma.knowledgeEntry.findMany({ where: { slug: { not: "" } }, select: { slug: true } })).map((r) => r.slug));
+  const updates = missing.map((m) => {
+    const slug = freeSlug(m.titleEn || m.titleAr, taken);
+    taken.add(slug);
+    return prisma.knowledgeEntry.update({ where: { id: m.id }, data: { slug } });
+  });
+  await prisma.$transaction(updates);
+  return updates.length;
+}
