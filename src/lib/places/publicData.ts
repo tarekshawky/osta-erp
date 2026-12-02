@@ -62,13 +62,19 @@ const published = (c: Ctx, row: Place) => {
   return build(c, row, p.content, { path: row.publishedPath, publishedAt: row.publishedAt?.toISOString() ?? "", verifiedAt: p.verifiedAt });
 };
 
-export type PublicListRow = Pick<PublicPlace, "path" | "kind" | "nameEn" | "nameAr" | "coverage" | "noindex" | "emirate" | "publishedAt">;
+// What the area list carries: enough for the homepage "Find our services in your area" block (services and nearest office), and
+// nothing private (no team notes, no sources, no phone numbers).
+export type PublicListRow = Pick<PublicPlace, "path" | "kind" | "nameEn" | "nameAr" | "coverage" | "noindex" | "emirate" | "publishedAt"> & {
+  services: PublicPlace["services"];
+  office: { nameEn: string; nameAr: string; addressEn: string; addressAr: string } | null;
+};
 
 export async function loadPublishedList(): Promise<PublicListRow[]> {
   const c = await context();
   return c.live.flatMap((row) => {
     const p = published(c, row);
-    return p ? [{ path: p.path, kind: p.kind, nameEn: p.nameEn, nameAr: p.nameAr, coverage: p.coverage, noindex: p.noindex, emirate: p.emirate, publishedAt: p.publishedAt }] : [];
+    return p ? [{ path: p.path, kind: p.kind, nameEn: p.nameEn, nameAr: p.nameAr, coverage: p.coverage, noindex: p.noindex, emirate: p.emirate, publishedAt: p.publishedAt,
+      services: p.services, office: p.office ? { nameEn: p.office.nameEn, nameAr: p.office.nameAr, addressEn: p.office.addressEn, addressAr: p.office.addressAr } : null }] : [];
   });
 }
 

@@ -165,6 +165,8 @@ const RAW_SCHEMAS = {
   bookingCalculator: z.object({ heading: bi, subtitle: bi }),
   // Every active branch (real office) as a card: address, phone, directions and, optionally, its map. Pulled automatically from Website → Locations.
   locations: z.object({ heading: bi, subtitle: bi, showMap: z.enum(["yes", "no"]) }),
+  // "Find our services in your area": emirates and areas read from Website → Location Manager (published places only), with a search box.
+  areaFinder: z.object({ heading: bi, subtitle: bi }),
   // A small chat: visitors ask about services, prices, the emirates you cover, hours and how to book, and get answers from your own data.
   // Free: no AI service and no key. Suggested questions appear as buttons.
   servicesAssistant: z.object({ heading: bi, subtitle: bi, placeholder: bi, welcome: bi, suggestions: z.array(z.object({ text: bi })).max(6) }),
@@ -416,6 +418,7 @@ export const BLOCK_SCHEMAS = {
   aiServiceFinder: withStyle(RAW_SCHEMAS.aiServiceFinder),
   servicesAssistant: withStyle(RAW_SCHEMAS.servicesAssistant),
   locations: withStyle(RAW_SCHEMAS.locations),
+  areaFinder: withStyle(RAW_SCHEMAS.areaFinder),
   heading: withStyle(RAW_SCHEMAS.heading),
   list: withStyle(RAW_SCHEMAS.list),
   quote: withStyle(RAW_SCHEMAS.quote),
@@ -875,6 +878,15 @@ export const BLOCK_REGISTRY: Record<
       { kind: "select", key: "showMap", label: "Map on each card", options: [{ value: "yes", label: "Show an embedded map" }, { value: "no", label: "No map (faster page)" }] },
     ],
     defaults: () => ({ heading: { en: "Our locations", ar: "فروعنا" }, subtitle: biEmpty(), showMap: "yes" }),
+  },
+  areaFinder: {
+    label: "Find our services in your area",
+    description: "Visitors pick an emirate, then an area, or search for one, and see its coverage, services and nearest office with an Open Area Page button and WhatsApp. Everything is read automatically from Website → Location Manager: a new area appears here by itself once its page is published, with its own address. Nothing is typed in here.",
+    fields: [
+      { kind: "bi-text", key: "heading", label: "Heading" },
+      { kind: "bi-textarea", key: "subtitle", label: "Text under the heading", rich: true },
+    ],
+    defaults: () => ({ heading: { en: "Find OSTA Services in Your Area", ar: "اعثر على خدمات أوستا في منطقتك" }, subtitle: { en: "Choose your emirate, then your area, to see what we offer there and how to book.", ar: "اختر إمارتك ثم منطقتك لتعرف ما نقدمه هناك وكيف تحجز." } }),
   },
   servicesAssistant: {
     label: "Services assistant (free chat)",

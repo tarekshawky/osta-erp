@@ -133,6 +133,7 @@ export const LIBRARY: LibraryEntry[] = [
   { id: "weather", category: "dynamic", name: "Weather", description: "Live weather for the UAE, with a hot-weather tip.", icon: "CloudSun", type: "weather", wire: { rows: [row("s", "s", "s", "s")] } },
   { id: "ai-finder", category: "dynamic", name: "AI service finder", description: "The visitor describes a problem; AI suggests the service.", icon: "Sparkles", type: "aiServiceFinder", wire: { rows: [row("f"), row("b"), row("c", "c", "c")] } },
   { id: "services-assistant", category: "dynamic", name: "Services assistant", description: "A chat-style helper that answers service questions.", icon: "Bot", type: "servicesAssistant", wire: { rows: [row("p"), row("f")] } },
+  { id: "area-finder", category: "dynamic", name: "Find services in your area", description: "Pick an emirate, then an area (or search). Reads the published areas from Location Manager.", icon: "MapPinned", type: "areaFinder", wire: { rows: [row("f"), row("k", "k", "k"), row("p")], tone: "dark" }, keywords: "areas emirate search coverage map homepage" },
   { id: "locations", category: "dynamic", name: "Our locations", description: "The emirates and areas we serve.", icon: "MapPin", type: "locations", wire: { rows: [row("k", "k", "k", "k")] } },
 ];
 

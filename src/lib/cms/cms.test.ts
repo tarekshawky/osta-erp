@@ -52,6 +52,11 @@ describe("block registry", () => {
     expect(parseBlocks([{ ...b, props: { ...b.props, showMap: "no" } }]).ok).toBe(true);
     expect(parseBlocks([{ ...b, props: { ...b.props, showMap: "maybe" } }]).ok).toBe(false);
   });
+  it("has a Find services in your area block with no typed-in areas", () => {
+    const b = createBlock("areaFinder");
+    expect(parseBlocks([b]).ok).toBe(true);
+    expect(Object.keys(b.props).sort()).toEqual(["heading", "subtitle"]);
+  });
   it("has a free Services assistant block", () => {
     const b = createBlock("servicesAssistant");
     expect(parseBlocks([b]).ok).toBe(true);
