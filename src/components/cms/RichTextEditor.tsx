@@ -9,6 +9,7 @@ import Highlight from "@tiptap/extension-highlight";
 import TextAlign from "@tiptap/extension-text-align";
 import Image from "@tiptap/extension-image";
 import Placeholder from "@tiptap/extension-placeholder";
+import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import { inputClassName } from "@/components/FormField";
 import { LinkTargetsContext } from "@/components/cms/LinkInserter";
 import { MediaLibrary } from "@/components/media/MediaLibrary";
@@ -180,6 +181,7 @@ export function RichTextEditor({ value, onChange, dir = "ltr", placeholder }: Pr
       Highlight.configure({ multicolor: true }),
       TextAlign.configure({ types: ["heading", "paragraph"], alignments: ["start", "center", "end", "justify"] }),
       Image.configure({ inline: false }),
+      Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
       Placeholder.configure({ placeholder: placeholder ?? "Write here…" }),
     ],
     content: toEditorHtml(value),
@@ -218,6 +220,7 @@ function Shell({ editor, dir }: { editor: Editor; dir: "ltr" | "rtl" }) {
             alignCenter: ed.isActive({ textAlign: "center" }), alignEnd: ed.isActive({ textAlign: "end" }), alignJustify: ed.isActive({ textAlign: "justify" }),
             size: (ed.getAttributes("textStyle").fontSize as string | undefined) ?? "",
             lineHeight: (ed.getAttributes("textStyle").lineHeight as string | undefined) ?? "",
+            inTable: ed.isActive("table"),
             canUndo: ed.can().undo(), canRedo: ed.can().redo(),
           } : null;
     },
@@ -284,6 +287,16 @@ function Shell({ editor, dir }: { editor: Editor; dir: "ltr" | "rtl" }) {
         <Btn label="Remove link" on={() => run().extendMarkRange("link").unsetLink().run()} disabled={!state.link}>Unlink</Btn>
         <Btn label="Insert image" on={() => setPanel("image")}>🖼</Btn>
         <Btn label="Divider line" on={() => run().setHorizontalRule().run()}>―</Btn>
+        <Btn label="Insert a table" on={() => run().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>▦</Btn>
+        {state.inTable && (
+          <>
+            <Btn label="Add a row below" on={() => run().addRowAfter().run()}>＋row</Btn>
+            <Btn label="Add a column after" on={() => run().addColumnAfter().run()}>＋col</Btn>
+            <Btn label="Delete this row" on={() => run().deleteRow().run()}>−row</Btn>
+            <Btn label="Delete this column" on={() => run().deleteColumn().run()}>−col</Btn>
+            <Btn label="Delete the table" on={() => run().deleteTable().run()}>✕▦</Btn>
+          </>
+        )}
         <Sep />
         <Btn label="Clear formatting" on={() => run().unsetAllMarks().clearNodes().unsetTextAlign().run()}>Tx</Btn>
         <Btn label="Edit HTML source" active={source !== null} on={() => setSource(source === null ? editor.getHTML() : null)}>{"</>"}</Btn>

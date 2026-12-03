@@ -9,7 +9,7 @@ import {
 import { setSectionVisible } from "@/app/admin/website/knowledge/actions";
 import type { EntryFull, EntryRow, PlatformData, SectionNode } from "@/lib/knowledge/platformData";
 import {
-  LANG_MODES, PAGE_SIZES, STATUSES, STATUS_LABEL, VISIBILITIES, VISIBILITY_HINT, VISIBILITY_LABEL, slugify, typeLabel, type KnowledgeFilter, type PlatformInput, type Status, type Visibility,
+  LANG_MODES, PAGE_SIZES, videoEmbed, STATUSES, STATUS_LABEL, VISIBILITIES, VISIBILITY_HINT, VISIBILITY_LABEL, slugify, typeLabel, type Attachment, type KnowledgeFilter, type PlatformInput, type Status, type Visibility,
 } from "@/lib/knowledge/platform";
 import { STATE_LABEL } from "@/lib/knowledge/knowledge";
 import { RichTextEditor } from "@/components/cms/RichTextEditor";
@@ -30,12 +30,12 @@ type Picks = { services: { slug: string; nameEn: string }[]; places: { id: strin
 
 const blank = (sectionId: string, type = "FAQ"): PlatformInput => ({
   type, sectionId, titleEn: "", titleAr: "", bodyEn: "", bodyAr: "", contentEn: "", contentAr: "", langMode: "both", sourceUrl: "", status: "DRAFT", visibility: "PUBLIC", slug: "",
-  tags: [], relatedIds: [], serviceSlugs: [], placeIds: [], topics: [], schemaOn: true, note: "", reviewDueAt: null,
+  tags: [], relatedIds: [], serviceSlugs: [], placeIds: [], topics: [], schemaOn: true, note: "", reviewDueAt: null, attachments: [],
 });
 const toInput = (e: EntryFull): PlatformInput => ({
   type: e.type, sectionId: e.sectionId, titleEn: e.titleEn, titleAr: e.titleAr, bodyEn: e.bodyEn, bodyAr: e.bodyAr, contentEn: e.contentEn, contentAr: e.contentAr, langMode: e.langMode, sourceUrl: e.sourceUrl,
   status: e.status, visibility: e.visibility, slug: e.slug, tags: e.tags, relatedIds: e.relatedIds, serviceSlugs: e.serviceSlugs, placeIds: e.placeIds, topics: e.topics, schemaOn: e.schemaOn, note: e.note,
-  reviewDueAt: dateInput(e.reviewDueAt) || null,
+  reviewDueAt: dateInput(e.reviewDueAt) || null, attachments: e.attachments.map((a) => ({ url: a.url, name: a.name, kind: (a.kind === "video" || a.kind === "image" ? a.kind : "file") as Attachment["kind"] })),
 });
 
 // Sections as a flat list in tree order, each with its depth.
@@ -166,6 +166,8 @@ export function KnowledgeBrowser({ initial, picks, canPublish }: { initial: Plat
           <label><span className={LABEL}>Private note</span><textarea rows={3} className={FIELD} value={f.note} onChange={(ev) => set({ note: ev.target.value })} placeholder="Why it is held back, what to check. Never shown." /></label>
         </div>
 
+        <Attachments value={f.attachments} onChange={(v) => set({ attachments: v })} />
+
         <label className="mt-4 flex items-center gap-2 text-sm text-[#10163a]"><input type="checkbox" checked={f.schemaOn} onChange={(ev) => set({ schemaOn: ev.target.checked })} /> Include it in the structured data of the page (search engines)</label>
 
         {full && (
@@ -254,9 +256,11 @@ export function KnowledgeBrowser({ initial, picks, canPublish }: { initial: Plat
 
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => setEditor({ id: "new", form: blank(addSectionId), full: null, versions: [], saved: "" })} disabled={!addSectionId} className={PRIMARY}><Plus size={16} /> New entry</button>
-          <button type="button" disabled={pending} className={SOFT} onClick={() => start(async () => { const r = await exportEntries(filter); if (!r.ok) return void setMessage({ ok: false, text: r.error }); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([r.json], { type: "application/json" })); a.download = `knowledge-${new Date().toISOString().slice(0, 10)}.json`; a.click(); URL.revokeObjectURL(a.href); setMessage({ ok: true, text: `Exported ${r.count} entries (everything the filters match).` }); })}><Download size={14} /> Export</button>
+          {(["json", "csv"] as const).map((fmt) => (
+            <button key={fmt} type="button" disabled={pending} className={SOFT} onClick={() => start(async () => { const r = await exportEntries(filter, fmt); if (!r.ok) return void setMessage({ ok: false, text: r.error }); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([r.json], { type: fmt === "csv" ? "text/csv;charset=utf-8" : "application/json" })); a.download = `knowledge-${new Date().toISOString().slice(0, 10)}.${r.extension}`; a.click(); URL.revokeObjectURL(a.href); setMessage({ ok: true, text: `Exported ${r.count} entries (everything the filters match).${fmt === "csv" ? " The CSV holds plain text only." : ""}` }); })}><Download size={14} /> Export {fmt.toUpperCase()}</button>
+          ))}
           <button type="button" disabled={pending} className={SOFT} onClick={() => fileRef.current?.click()}><Upload size={14} /> Import</button>
-          <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(ev) => { const file = ev.target.files?.[0]; ev.target.value = ""; if (!file) return; start(async () => { const r = await importEntries(await file.text()); if (!r.ok) return void setMessage({ ok: false, text: r.error }); setMessage({ ok: r.errors.length === 0, text: `${r.created} entries added as unchecked drafts.${r.errors.length ? ` Not added: ${r.errors.join(" ")}` : ""}` }); await refresh(); }); }} />
+          <input ref={fileRef} type="file" accept="application/json,.json,text/csv,.csv" className="hidden" onChange={(ev) => { const file = ev.target.files?.[0]; ev.target.value = ""; if (!file) return; start(async () => { const r = await importEntries(await file.text()); if (!r.ok) return void setMessage({ ok: false, text: r.error }); setMessage({ ok: r.errors.length === 0, text: `${r.created} entries added as unchecked drafts.${r.errors.length ? ` Not added: ${r.errors.join(" ")}` : ""}` }); await refresh(); }); }} />
           <button type="button" className={SOFT} onClick={() => setKinds(kinds ? null : { en: "", ar: "" })}>Kinds of entry</button>
           <span className="ml-auto text-xs text-[#6b7399]">{data.total} {data.total === 1 ? "entry" : "entries"}</span>
         </div>
@@ -376,5 +380,30 @@ function Versions({ versions, onRestore }: { versions: { id: string; createdAt: 
         ))}
       </ul>
     </details>
+  );
+}
+
+// Files, videos and pictures that go with an entry: a name, an address and what it is. Shown on the public article.
+function Attachments({ value, onChange }: { value: Attachment[]; onChange: (v: Attachment[]) => void }) {
+  const [draft, setDraft] = useState<Attachment>({ url: "", name: "", kind: "file" });
+  const problem = !draft.url.trim() ? null : !/^(https:\/\/\S+|\/(?!\/)\S*)$/.test(draft.url.trim()) ? "The address must start with https:// or /" : draft.kind === "video" && !videoEmbed(draft.url.trim()) ? "A video must be a YouTube or Vimeo link, or a direct .mp4 / .webm file." : null;
+  return (
+    <div className="mt-4 rounded-2xl bg-slate-50 p-4">
+      <span className={LABEL}>Files, videos and pictures</span>
+      <ul className="flex flex-col gap-1.5">
+        {value.map((a, i) => (
+          <li key={`${a.url}-${i}`} className="flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-xs"><strong className="uppercase text-[#6b7399]">{a.kind}</strong><span className="min-w-0 flex-1 truncate">{a.name || a.url}</span>
+            <button type="button" aria-label={`Remove ${a.name || a.url}`} onClick={() => onChange(value.filter((_, n) => n !== i))} className="text-slate-400 hover:text-red-600"><X size={13} /></button></li>
+        ))}
+        {value.length === 0 && <li className="text-xs text-[#6b7399]">None yet. Add a PDF, a YouTube or Vimeo video, or a picture.</li>}
+      </ul>
+      <div className="mt-3 flex flex-wrap items-end gap-2">
+        <select aria-label="Kind of attachment" className={SMALL} value={draft.kind} onChange={(ev) => setDraft({ ...draft, kind: ev.target.value as Attachment["kind"] })}><option value="file">File (PDF …)</option><option value="video">Video</option><option value="image">Picture</option></select>
+        <input aria-label="Attachment name" placeholder="Name shown to visitors" value={draft.name} onChange={(ev) => setDraft({ ...draft, name: ev.target.value })} className={`${FIELD} max-w-[14rem]`} />
+        <input aria-label="Attachment address" placeholder="https://… or /…" value={draft.url} onChange={(ev) => setDraft({ ...draft, url: ev.target.value })} className={`${FIELD} min-w-[14rem] flex-1`} />
+        <button type="button" disabled={!draft.url.trim() || !!problem} onClick={() => { onChange([...value, { ...draft, url: draft.url.trim(), name: draft.name.trim() }]); setDraft({ url: "", name: "", kind: draft.kind }); }} className={SOFT}><Plus size={14} /> Add</button>
+      </div>
+      {problem && <p role="alert" className="mt-2 text-xs text-red-600">{problem}</p>}
+    </div>
   );
 }

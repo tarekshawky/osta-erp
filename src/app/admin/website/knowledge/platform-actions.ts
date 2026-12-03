@@ -8,7 +8,7 @@ import { revalidateSite } from "@/lib/cms/publish";
 import type { Permission } from "@/lib/permissions";
 import { textChanged } from "@/lib/knowledge/knowledge";
 import {
-  PLATFORM_LIMITS, canMoveInto, cleanIds, cleanTags, effectiveStatus, exportRow, freeSlug, htmlToPlain, isStatus, isVisibility, parseImport, platformProblems, platformSaveProblem,
+  PLATFORM_LIMITS, canMoveInto, cleanAttachments, cleanIds, cleanTags, entriesToCsv, effectiveStatus, exportRow, freeSlug, htmlToPlain, isStatus, isVisibility, parseImport, platformProblems, platformSaveProblem,
   plainBody, typeKeyFromName, versionChanges, versionSnapshot, BUILTIN_KEYS, type PlatformInput, type VersionContent,
 } from "@/lib/knowledge/platform";
 import { loadEntryFull, loadPlatform, searchEntryTitles, type EntryFull, type PlatformData } from "@/lib/knowledge/platformData";
@@ -62,6 +62,7 @@ const clean = (i: PlatformInput): PlatformInput => ({
   langMode: String(i.langMode), sourceUrl: String(i.sourceUrl ?? "").trim(), status: String(i.status), visibility: String(i.visibility),
   slug: String(i.slug ?? "").trim().toLowerCase(), tags: cleanTags(i.tags), relatedIds: cleanIds(i.relatedIds, PLATFORM_LIMITS.related), serviceSlugs: cleanIds(i.serviceSlugs, PLATFORM_LIMITS.links),
   placeIds: cleanIds(i.placeIds, PLATFORM_LIMITS.links), topics: cleanTags(i.topics), schemaOn: !!i.schemaOn, note: String(i.note ?? "").trim(), reviewDueAt: i.reviewDueAt ? String(i.reviewDueAt) : null,
+  attachments: cleanAttachments(i.attachments),
 });
 
 async function takenSlugs(exceptId?: string) {
@@ -102,6 +103,7 @@ export async function saveEntryV2(id: string | null, input: PlatformInput): Prom
     type: final.type, sectionId: final.sectionId, titleEn: final.titleEn, titleAr: final.titleAr, bodyEn: final.bodyEn, bodyAr: final.bodyAr, contentEn: final.contentEn, contentAr: final.contentAr,
     langMode: final.langMode, sourceUrl: final.sourceUrl, status: final.status, visibility: final.visibility, slug: final.slug, tags: final.tags, relatedIds: final.relatedIds.filter((r) => r !== id),
     serviceSlugs: final.serviceSlugs, placeIds: final.placeIds, topics: final.topics, schemaOn: final.schemaOn, note: final.note, reviewDueAt: final.reviewDueAt ? new Date(final.reviewDueAt) : null,
+    attachments: final.attachments as unknown as Prisma.InputJsonValue,
     updatedByName: g.admin.name,
     // Hiding the old way is replaced by the status: an entry that is saved here is shown or not by its status alone.
     visible: true,
@@ -243,7 +245,7 @@ export async function restoreVersion(versionId: string): Promise<PResult<{ id: s
   const restored = {
     type: str("type", e.type), titleEn: str("titleEn", e.titleEn), titleAr: str("titleAr", e.titleAr), bodyEn: str("bodyEn", e.bodyEn), bodyAr: str("bodyAr", e.bodyAr),
     contentEn: sanitizeRichHtml(str("contentEn", e.contentEn)), contentAr: sanitizeRichHtml(str("contentAr", e.contentAr)), langMode: str("langMode", e.langMode), sourceUrl: str("sourceUrl", e.sourceUrl),
-    tags: list("tags", e.tags), relatedIds: list("relatedIds", e.relatedIds), serviceSlugs: list("serviceSlugs", e.serviceSlugs), placeIds: list("placeIds", e.placeIds), topics: list("topics", e.topics),
+    attachments: cleanAttachments(c.attachments ?? e.attachments) as unknown as Prisma.InputJsonValue, tags: list("tags", e.tags), relatedIds: list("relatedIds", e.relatedIds), serviceSlugs: list("serviceSlugs", e.serviceSlugs), placeIds: list("placeIds", e.placeIds), topics: list("topics", e.topics),
   };
   await prisma.$transaction(async (tx) => {
     await tx.knowledgeEntry.update({ where: { id: e.id }, data: { ...restored, status: "DRAFT", visible: true, verifiedAt: null, verifiedByName: "", approvedAt: null, approvedByName: "", updatedByName: g.admin.name } });
@@ -349,14 +351,15 @@ export async function deleteEntryType(key: string): Promise<PResult> {
 // ---- import and export ---------------------------------------------------------------------------------------------------------
 
 // Everything the filter finds, as a file. Internal entries are in it too (the file is for administrators); people's names, notes and ids are not.
-export async function exportEntries(filter: KnowledgeFilter): Promise<PResult<{ json: string; count: number }>> {
+export async function exportEntries(filter: KnowledgeFilter, format: "json" | "csv" = "json"): Promise<PResult<{ json: string; count: number; extension: "json" | "csv" }>> {
   const g = await guardPermission(EDIT);
   if (!g.ok) return fail(g.error);
   const { entriesWhere, sectionAndDescendants } = await import("@/lib/knowledge/platform");
   const sections = await prisma.knowledgeSection.findMany({ select: { id: true, parentId: true } });
   const where = entriesWhere(filter, filter.sectionId ? sectionAndDescendants(sections, filter.sectionId) : undefined) as Prisma.KnowledgeEntryWhereInput;
   const rows = await prisma.knowledgeEntry.findMany({ where, orderBy: [{ sectionId: "asc" }, { sortOrder: "asc" }], take: 10_000, include: { section: { select: { key: true } } } });
-  return { ok: true, count: rows.length, json: JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), entries: rows.map((r) => exportRow(r as unknown as Parameters<typeof exportRow>[0])) }, null, 2) };
+  if (format === "csv") return { ok: true, count: rows.length, extension: "csv", json: entriesToCsv(rows.map((r) => exportRow(r as unknown as Parameters<typeof exportRow>[0]))) };
+  return { ok: true, count: rows.length, extension: "json", json: JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), entries: rows.map((r) => exportRow(r as unknown as Parameters<typeof exportRow>[0])) }, null, 2) };
 }
 
 // Reads a file made by the export (or written by hand). Everything arrives as an unchecked draft.

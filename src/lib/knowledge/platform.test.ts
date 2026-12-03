@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  audienceOf, BUILTIN_TYPES, canMoveInto, cleanTags, completeness, effectiveStatus, entriesWhere, exportRow, freeSlug, htmlToPlain, pageOf, parseImport,
+  audienceOf, BUILTIN_TYPES, buildLlmsFull, canMoveInto, cleanAttachments, cleanTags, completeness, csvToEntries, entriesToCsv, parseCsvRows, videoEmbed, effectiveStatus, entriesWhere, exportRow, freeSlug, htmlToPlain, pageOf, parseImport,
   platformProblems, platformSaveProblem, plainBody, reviewState, sectionAndDescendants, slugify, typeKeyFromName, versionChanges, versionSnapshot, type PlatformInput,
 } from "./platform";
 
@@ -9,7 +9,7 @@ const good = { titleEn: "AC repair", titleAr: "تصليح المكيفات", bod
 const entry = (o: Record<string, unknown> = {}) => ({ ...good, visible: true, verifiedAt: new Date("2026-12-01T10:00:00Z"), ...o }) as Parameters<typeof audienceOf>[0];
 const input = (o: Partial<PlatformInput> = {}): PlatformInput => ({
   type: "FAQ", sectionId: "s", ...good, contentEn: "", contentAr: "", langMode: "both", status: "DRAFT", visibility: "PUBLIC", slug: "", tags: [], relatedIds: [], serviceSlugs: [], placeIds: [], topics: [],
-  schemaOn: true, note: "", reviewDueAt: null, ...o,
+  schemaOn: true, note: "", reviewDueAt: null, attachments: [], ...o,
 });
 
 describe("kinds of entry", () => {
@@ -180,5 +180,73 @@ describe("import and export", () => {
     expect(r.section).toBe("faq");
     expect(Object.keys(r)).not.toEqual(expect.arrayContaining(["id", "note", "verifiedByName"]));
     expect(r.verifiedAt).toBe("2026-12-01T00:00:00.000Z");
+  });
+});
+
+describe("attachments", () => {
+  it("keeps only safe addresses, a known kind and a short name", () => {
+    expect(cleanAttachments([
+      { url: "https://x.test/a.pdf", name: " Price list ", kind: "file" }, { url: "/files/b.pdf" }, { url: "javascript:alert(1)", name: "x" }, { url: "//evil.test/x" }, { url: "http://x.test/a", name: "plain http" },
+      { url: "https://x.test/p.png", kind: "weird" }, "nope", null,
+    ])).toEqual([{ url: "https://x.test/a.pdf", name: "Price list", kind: "file" }, { url: "/files/b.pdf", name: "", kind: "file" }, { url: "https://x.test/p.png", name: "", kind: "file" }]);
+    expect(cleanAttachments("x")).toEqual([]);
+    expect(cleanAttachments(Array.from({ length: 80 }, (_, i) => ({ url: `https://x.test/${i}` })))).toHaveLength(50);
+  });
+  it("turns video links into a safe player address", () => {
+    expect(videoEmbed("https://www.youtube.com/watch?v=dQw4w9WgXcQ")).toEqual({ kind: "embed", src: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ" });
+    expect(videoEmbed("https://youtu.be/dQw4w9WgXcQ")).toEqual({ kind: "embed", src: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ" });
+    expect(videoEmbed("https://vimeo.com/123456789")).toEqual({ kind: "embed", src: "https://player.vimeo.com/video/123456789" });
+    expect(videoEmbed("https://x.test/clip.mp4")).toEqual({ kind: "file", src: "https://x.test/clip.mp4" });
+    expect(videoEmbed("https://evil.test/watch?v=dQw4w9WgXcQ")).toBeNull();
+    expect(videoEmbed("javascript:alert(1)")).toBeNull();
+    expect(videoEmbed("http://x.test/clip.mp4")).toBeNull();
+  });
+  it("is checked when an entry is saved", () => {
+    expect(platformSaveProblem(input({ attachments: [{ url: "https://x.test/a.pdf", name: "A", kind: "file" }] }))).toBeNull();
+    expect(platformSaveProblem(input({ attachments: [{ url: "ftp://x", name: "A", kind: "file" }] }))).toMatch(/address/);
+    expect(platformSaveProblem(input({ attachments: [{ url: "https://x.test/page", name: "V", kind: "video" }] }))).toMatch(/YouTube or Vimeo/);
+  });
+});
+
+describe("CSV", () => {
+  it("reads quotes, commas and line breaks inside cells, and a byte-order mark", () => {
+    expect(parseCsvRows('\uFEFFa,b\r\n"x, y","say ""hi"""\n"line1\nline2",z\n')).toEqual([["a", "b"], ["x, y", 'say "hi"'], ["line1\nline2", "z"]]);
+    expect(parseCsvRows("a,b\n\n,\n1,2")).toEqual([["a", "b"], ["1", "2"]]);
+  });
+  it("turns a CSV with named columns into entries", () => {
+    const r = csvToEntries("section,type,titleEn,titleAr,bodyEn,bodyAr,tags\nfaq,FAQ,Q,س,A,ج,gas;r32");
+    expect(r.entries).toEqual([{ section: "faq", type: "FAQ", titleEn: "Q", titleAr: "س", bodyEn: "A", bodyAr: "ج", tags: ["gas", "r32"] }]);
+    expect(csvToEntries("a,b\n1,2").error).toMatch(/section/);
+    expect(csvToEntries("section,titleEn").error).toMatch(/at least one/);
+  });
+  it("is imported like a JSON file: as unchecked drafts, and rows with a problem are reported", () => {
+    const r = parseImport("section,type,titleEn,titleAr,bodyEn,bodyAr,sourceUrl,visibility\nfaq,FAQ,Q,س,A,ج,/x,AI_ONLY\nfaq,FAQ,,,,,,\n,FAQ,No section,,,,,");
+    expect(r.rows).toHaveLength(1);
+    expect(r.rows[0]).toMatchObject({ section: "faq", status: "DRAFT", visibility: "AI_ONLY" });
+    expect(r.errors).toHaveLength(2);
+  });
+  it("is written so that a spreadsheet cannot run a cell, and Arabic opens in Excel", () => {
+    const csv = entriesToCsv([{ section: "faq", type: "FAQ", titleEn: '=HYPERLINK("x")', titleAr: "س", bodyEn: "", bodyAr: "", contentEn: "<p>Hello, <b>world</b></p>", contentAr: "", langMode: "both", sourceUrl: "/x", status: "PUBLISHED", visibility: "PUBLIC", slug: "s", tags: ["a", "b"], topics: [], reviewDueAt: null, verifiedAt: null }]);
+    expect(csv.startsWith("\uFEFFsection,type")).toBe(true);
+    expect(csv).toContain(`"'=HYPERLINK(""x"")"`);
+    expect(csv).toContain('"Hello, world"');
+    expect(csv).toContain("a;b");
+    expect(parseCsvRows(csv)[1][4]).toBe("Hello, world");
+  });
+});
+
+describe("llms-full.txt", () => {
+  const entry = (o: Record<string, string | null> = {}) => ({ titleEn: "R32 gas", titleAr: "غاز R32", bodyEn: "About R32.", bodyAr: "عن R32.", url: "/knowledge/guides/r32", verifiedAt: "2026-12-01T10:00:00Z", ...o });
+  it("has every public entry in full, with its page and check date, and the AI-only ones last under their own heading", () => {
+    const t = buildLlmsFull({ siteName: "Osta", summary: "A company.", origin: "https://x.test", sections: [{ title: "Guides", entries: [entry()] }, { title: "Empty", entries: [] }], aiSections: [{ title: "Guides", entries: [entry({ titleEn: "For AI", url: "" , verifiedAt: null })] }] });
+    expect(t.startsWith("# Osta: full knowledge file\n\n> A company.")).toBe(true);
+    expect(t).toContain("## Guides\n\n### R32 gas\nPage: https://x.test/knowledge/guides/r32\nLast checked: 2026-12-01\n\nAbout R32.\n\nغاز R32\nعن R32.");
+    expect(t).not.toContain("## Empty");
+    expect(t.indexOf("## For AI assistants")).toBeGreaterThan(t.indexOf("### R32 gas"));
+    expect(t).toContain("#### For AI");
+    expect(t.endsWith("\n")).toBe(true);
+  });
+  it("leaves out the AI heading when there is nothing for assistants only", () => {
+    expect(buildLlmsFull({ siteName: "Osta", summary: "", origin: "https://x.test", sections: [{ title: "Guides", entries: [entry()] }], aiSections: [{ title: "Guides", entries: [] }] })).not.toContain("For AI assistants");
   });
 });

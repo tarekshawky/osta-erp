@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { loadPublicPackages } from "@/lib/maintenance/data";
 import { autoLines, buildLlmsTxt, readiness, type BranchFacts, type SyncData } from "./knowledge";
-import { audienceOf, plainBody } from "./platform";
+import { audienceOf, buildLlmsFull, plainBody } from "./platform";
+import { excerptOf } from "./publicPages";
 import { PAGE_KEY, pageSetting, publicKnowledge, type PublicKnowledge } from "./publicView";
 
 // Where the public website is, for the admin's "open the page" link.
@@ -40,6 +41,9 @@ export async function loadSyncData(): Promise<SyncData & { branches: BranchFacts
 // What the website shows: published, checked, complete, public, in a shown section, and (until the website can show one-language entries) in both languages.
 const isPublic = (e: Parameters<typeof audienceOf>[0] & { langMode?: string }) => audienceOf(e, true) === "public" && (e.langMode ?? "both") === "both";
 
+// The files for assistants (llms.txt and llms-full.txt) take every public entry, also one that exists in one language only: it has its own page now.
+const isPublicAny = (e: Parameters<typeof audienceOf>[0]) => audienceOf(e, true) === "public";
+
 // Everything the Knowledge Center screen shows.
 export async function loadKnowledgeCenter() {
   const [sections, sync, pageRow] = await Promise.all([
@@ -53,7 +57,7 @@ export async function loadKnowledgeCenter() {
     autoLines: autoLines(s.auto, sync),
     entries: s.entries.map((e) => ({
       id: e.id, sectionId: e.sectionId, type: e.type, titleEn: e.titleEn, titleAr: e.titleAr, bodyEn: plainBody(e).en, bodyAr: plainBody(e).ar, sourceUrl: e.sourceUrl,
-      contentEn: e.contentEn, contentAr: e.contentAr, langMode: e.langMode, status: e.status, visibility: e.visibility,
+      contentEn: e.contentEn, contentAr: e.contentAr, langMode: e.langMode, status: e.status, visibility: e.visibility, slug: e.slug,
       verifiedAt: e.verifiedAt?.toISOString() ?? null, verifiedByName: e.verifiedByName, visible: e.visible, schemaOn: e.schemaOn, note: e.note, updatedAt: e.updatedAt.toISOString(),
     })),
   }));
@@ -62,11 +66,20 @@ export async function loadKnowledgeCenter() {
     llmsPublished: sync.llmsPublished, settings: sync.settings, packages: sync.packages, branches: sync.branches, now,
   });
 
-  // The preview holds exactly what is public: the lines read from other screens, then the checked entries.
-  const published = view.filter((s) => s.visible).map((s) => ({ title: s.titleEn, lines: [...s.autoLines, ...s.entries.filter((e) => isPublic(e))] }));
-  const about = view.filter((s) => s.visible).flatMap((s) => s.entries.filter((e) => e.titleEn === "About Osta Services" && isPublic(e)))[0];
+  // The preview holds exactly what is public: the lines read from other screens, then the checked entries. Each entry links to its own page on
+  // the website (when it has one) and carries the start of its text; the long file has the whole text.
   const origin = publicSiteUrl();
+  const shown = view.filter((s) => s.visible);
+  const pageOf = (s: { key: string }, e: { slug: string; sourceUrl: string }) => (e.slug ? `/knowledge/${s.key}/${e.slug}` : e.sourceUrl);
+  const published = shown.map((s) => ({ title: s.titleEn, lines: [...s.autoLines, ...s.entries.filter(isPublicAny).map((e) => ({ titleEn: e.titleEn || e.titleAr, bodyEn: excerptOf(e.bodyEn || e.bodyAr, 240), sourceUrl: pageOf(s, e) }))] }));
+  const about = shown.flatMap((s) => s.entries.filter((e) => e.titleEn === "About Osta Services" && isPublic(e)))[0];
   const llmsText = buildLlmsTxt({ siteName: "Osta Services (خدمات آسطا)", summary: about?.bodyEn ?? "", origin, sections: published });
+  const toFull = (s: (typeof shown)[number], list: typeof s.entries) => ({ title: s.titleEn, entries: list.map((e) => ({ titleEn: e.titleEn, titleAr: e.titleAr, bodyEn: e.bodyEn, bodyAr: e.bodyAr, url: pageOf(s, e), verifiedAt: e.verifiedAt })) });
+  const llmsFullText = buildLlmsFull({
+    siteName: "Osta Services (خدمات آسطا)", summary: about?.bodyEn ?? "", origin,
+    sections: shown.map((s) => toFull(s, s.entries.filter(isPublicAny))),
+    aiSections: shown.map((s) => toFull(s, s.entries.filter((e) => audienceOf(e as Parameters<typeof audienceOf>[0], true) === "ai"))),
+  });
 
   const page = {
     ...pageSetting(pageRow),
@@ -74,7 +87,7 @@ export async function loadKnowledgeCenter() {
     checked: view.filter((s) => s.visible).reduce((n, s) => n + s.entries.filter((e) => isPublic(e)).length, 0),
     synced: view.filter((s) => s.visible).reduce((n, s) => n + s.autoLines.length, 0),
   };
-  return { sections: view, checks, llmsText, origin, now: now.toISOString(), page };
+  return { sections: view, checks, llmsText, llmsFullText, origin, now: now.toISOString(), page };
 }
 
 export type KnowledgeCenterData = Awaited<ReturnType<typeof loadKnowledgeCenter>>;

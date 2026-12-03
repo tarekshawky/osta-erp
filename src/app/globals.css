@@ -73,6 +73,11 @@ tr[data-osta-filtered] {
 .rich-editor .rich-editor-surface img { max-width: 100%; height: auto; border-radius: 0.5rem; }
 .rich-editor .rich-editor-surface img.ProseMirror-selectednode { outline: 2px solid #3b82f6; }
 .rich-editor .rich-editor-surface hr { border: 0; border-top: 1px solid #cbd5e1; }
+.rich-editor .rich-editor-surface table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+.rich-editor .rich-editor-surface th, .rich-editor .rich-editor-surface td { border: 1px solid #cbd5e1; padding: 0.4rem 0.6rem; vertical-align: top; position: relative; }
+.rich-editor .rich-editor-surface th { background: #f1f5f9; font-weight: 700; text-align: start; }
+.rich-editor .rich-editor-surface td > p, .rich-editor .rich-editor-surface th > p { margin: 0; }
+.rich-editor .rich-editor-surface .selectedCell::after { content: ""; position: absolute; inset: 0; background: rgba(59, 130, 246, 0.15); pointer-events: none; }
 .rich-editor .rich-editor-surface p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: #94a3b8; float: inline-start; height: 0; pointer-events: none; }
 
 /* Job description on the public jobs pages (rich text from the admin editor, already sanitized). */

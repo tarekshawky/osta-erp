@@ -4,7 +4,7 @@
 import { prisma } from "@/lib/prisma";
 import { plainToRichHtml, sanitizeRichHtml } from "@/lib/cms/richText";
 import { PAGE_KEY, pageSetting } from "./publicView";
-import { audienceOf, languagesOf, plainBody, type EntryLike, type Language } from "./platform";
+import { audienceOf, cleanAttachments, languagesOf, plainBody, videoEmbed, type Attachment, type EntryLike, type Language } from "./platform";
 
 export const PAGE_SIZE = 20;
 const SEARCH_POOL = 300;
@@ -15,6 +15,8 @@ export type PubCard = { slug: string; sectionKey: string; sectionTitleEn: string
 export type PubEntry = PubCard & {
   htmlEn: string; htmlAr: string; sourceUrl: string; verifiedAt: string | null; topics: string[]; schemaOn: boolean;
   services: { slug: string; nameEn: string; nameAr: string }[]; related: PubCard[];
+  // Files to download, videos to play (with the address the player needs) and pictures. Only https:// and site addresses ever get here.
+  attachments: (Attachment & { embed?: { kind: "embed" | "file"; src: string } })[];
 };
 
 type SectionRow = { id: string; key: string; parentId: string | null; titleEn: string; titleAr: string; descriptionEn: string; descriptionAr: string; visible: boolean; sortOrder: number };
@@ -149,6 +151,7 @@ export async function loadEntry(sectionKey: string, slug: string) {
   const services = e.serviceSlugs.length ? await prisma.servicePage.findMany({ where: { slug: { in: e.serviceSlugs }, published: true }, select: { slug: true, nameEn: true, nameAr: true } }) : [];
   const entry: PubEntry = {
     ...card(c, e), htmlEn: htmlOf(e.contentEn, e.bodyEn), htmlAr: htmlOf(e.contentAr, e.bodyAr), sourceUrl: e.sourceUrl, verifiedAt: e.verifiedAt?.toISOString() ?? null, topics: e.topics, schemaOn: e.schemaOn, services, related,
+    attachments: cleanAttachments(e.attachments).flatMap((a) => (a.kind === "video" ? (videoEmbed(a.url) ? [{ ...a, embed: videoEmbed(a.url)! }] : []) : [a])),
   };
   return { indexable: c.indexable, entry, breadcrumb: trail };
 }

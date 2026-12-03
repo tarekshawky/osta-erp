@@ -187,7 +187,7 @@ export const staleCheck = (verifiedAt: Date | string | null, now: Date) => !!ver
 
 export const VERSION_FIELDS = [
   "type", "titleEn", "titleAr", "bodyEn", "bodyAr", "contentEn", "contentAr", "langMode", "sourceUrl", "status", "visibility", "slug",
-  "tags", "relatedIds", "serviceSlugs", "placeIds", "topics", "schemaOn", "note",
+  "tags", "relatedIds", "serviceSlugs", "placeIds", "topics", "schemaOn", "note", "attachments",
 ] as const;
 export type VersionContent = { [K in (typeof VERSION_FIELDS)[number]]?: unknown };
 
@@ -263,10 +263,45 @@ export const cleanIds = (input: unknown, max: number): string[] => (Array.isArra
 
 // ---- the entry, checked before it is saved -------------------------------------------------------------------------------------
 
+// Files, videos and pictures that go with an entry. An address is https:// or a path on this website; nothing else is ever stored.
+export const ATTACHMENT_KINDS = ["file", "video", "image"] as const;
+export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];
+export type Attachment = { url: string; name: string; kind: AttachmentKind };
+const SAFE_ADDRESS = /^(https:\/\/[^\s]+|\/(?!\/)[^\s]*)$/;
+
+export function cleanAttachments(input: unknown): Attachment[] {
+  if (!Array.isArray(input)) return [];
+  const out: Attachment[] = [];
+  for (const a of input) {
+    if (!a || typeof a !== "object") continue;
+    const o = a as Record<string, unknown>;
+    const url = typeof o.url === "string" ? o.url.trim() : "";
+    const kind = (ATTACHMENT_KINDS as readonly unknown[]).includes(o.kind) ? (o.kind as AttachmentKind) : "file";
+    if (!SAFE_ADDRESS.test(url) || url.length > 2000) continue;
+    out.push({ url, kind, name: (typeof o.name === "string" ? o.name.trim() : "").slice(0, 200) });
+    if (out.length >= PLATFORM_LIMITS.attachments) break;
+  }
+  return out;
+}
+
+// A video address that can be shown inside the page: YouTube and Vimeo become their embed address, a direct video file plays as it is.
+export function videoEmbed(url: string): { kind: "embed" | "file"; src: string } | null {
+  try {
+    const u = new URL(url, "https://example.invalid");
+    const host = u.hostname.replace(/^www\./, "");
+    if (host === "youtu.be" && /^\/[\w-]{6,20}$/.test(u.pathname)) return { kind: "embed", src: `https://www.youtube-nocookie.com/embed${u.pathname}` };
+    if ((host === "youtube.com" || host === "m.youtube.com") && u.pathname === "/watch" && /^[\w-]{6,20}$/.test(u.searchParams.get("v") ?? "")) return { kind: "embed", src: `https://www.youtube-nocookie.com/embed/${u.searchParams.get("v")}` };
+    if ((host === "youtube.com") && /^\/embed\/[\w-]{6,20}$/.test(u.pathname)) return { kind: "embed", src: `https://www.youtube-nocookie.com${u.pathname}` };
+    if (host === "vimeo.com" && /^\/\d{5,12}$/.test(u.pathname)) return { kind: "embed", src: `https://player.vimeo.com/video${u.pathname}` };
+    if (/\.(mp4|webm|ogg)$/i.test(u.pathname) && (url.startsWith("https://") || url.startsWith("/"))) return { kind: "file", src: url };
+  } catch { /* not an address */ }
+  return null;
+}
+
 export type PlatformInput = {
   type: string; sectionId: string; titleEn: string; titleAr: string; bodyEn: string; bodyAr: string; contentEn: string; contentAr: string;
   langMode: string; sourceUrl: string; status: string; visibility: string; slug: string; tags: string[]; relatedIds: string[];
-  serviceSlugs: string[]; placeIds: string[]; topics: string[]; schemaOn: boolean; note: string; reviewDueAt: string | null;
+  serviceSlugs: string[]; placeIds: string[]; topics: string[]; schemaOn: boolean; note: string; reviewDueAt: string | null; attachments: Attachment[];
 };
 
 // What stops an entry from being saved at all. A draft may be unfinished: only the English or Arabic title (by language mode) is required.
@@ -285,6 +320,11 @@ export function platformSaveProblem(e: PlatformInput, customKeys: string[] = [])
   if (e.note.length > PLATFORM_LIMITS.note) return `The private note can be up to ${PLATFORM_LIMITS.note.toLocaleString("en-US")} characters.`;
   if (e.slug && !isSlug(e.slug)) return "The page address can have letters, numbers and single dashes only.";
   if (e.reviewDueAt && Number.isNaN(new Date(e.reviewDueAt).getTime())) return "The review date is not a date.";
+  if ((e.attachments ?? []).length > PLATFORM_LIMITS.attachments) return `An entry can have up to ${PLATFORM_LIMITS.attachments} attachments.`;
+  for (const a of e.attachments ?? []) {
+    if (!SAFE_ADDRESS.test(a.url ?? "")) return "An attachment's address must start with https:// or /.";
+    if (a.kind === "video" && !videoEmbed(a.url)) return "A video must be a YouTube or Vimeo link, or a direct .mp4 / .webm file.";
+  }
   return null;
 }
 
@@ -315,7 +355,14 @@ export const MAX_IMPORT_ROWS = 2_000;
 // being imported. Rows with a problem are reported by number and skipped; the rest are still read.
 export function parseImport(raw: string, customKeys: string[] = []): { rows: ImportRow[]; errors: string[] } {
   let data: unknown;
-  try { data = JSON.parse(raw); } catch { return { rows: [], errors: ["The file is not valid JSON."] }; }
+  // A file that does not start like JSON is read as CSV.
+  if (!/^[\uFEFF\s]*[[{]/.test(raw)) {
+    const csv = csvToEntries(raw);
+    if (csv.error) return { rows: [], errors: [csv.error] };
+    data = csv.entries;
+  } else {
+    try { data = JSON.parse(raw.replace(/^\uFEFF/, "")); } catch { return { rows: [], errors: ["The file is not valid JSON."] }; }
+  }
   const list = Array.isArray(data) ? data : (data as { entries?: unknown })?.entries;
   if (!Array.isArray(list)) return { rows: [], errors: ["The file has no list of entries."] };
   if (list.length > MAX_IMPORT_ROWS) return { rows: [], errors: [`A file can have up to ${MAX_IMPORT_ROWS.toLocaleString("en-US")} entries.`] };
@@ -332,9 +379,103 @@ export function parseImport(raw: string, customKeys: string[] = []): { rows: Imp
       slug: slugify(s("slug")), tags: cleanTags(o.tags), topics: cleanTags(o.topics), reviewDueAt: null,
     };
     if (!row.section) return void errors.push(`Entry ${n}: no section.`);
-    const problem = platformSaveProblem({ ...row, sectionId: row.section, relatedIds: [], serviceSlugs: [], placeIds: [], schemaOn: true, note: "" }, customKeys);
+    const problem = platformSaveProblem({ ...row, sectionId: row.section, relatedIds: [], serviceSlugs: [], placeIds: [], schemaOn: true, note: "", attachments: [] }, customKeys);
     if (problem) return void errors.push(`Entry ${n}: ${problem}`);
     rows.push(row);
   });
   return { rows, errors };
+}
+
+
+// ---- CSV ------------------------------------------------------------------------------------------------------------------------
+
+// A CSV file (commas, double quotes, line breaks inside quoted cells) as rows of cells. A leading byte-order mark is ignored.
+export function parseCsvRows(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [], cell = "", quoted = false;
+  const src = text.replace(/^\uFEFF/, "");
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (quoted) {
+      if (c === '"') { if (src[i + 1] === '"') { cell += '"'; i++; } else quoted = false; } else cell += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && src[i + 1] === "\n") i++; row.push(cell); cell = ""; if (row.some((x) => x.trim() !== "")) rows.push(row); row = []; }
+    else cell += c;
+  }
+  row.push(cell);
+  if (row.some((x) => x.trim() !== "")) rows.push(row);
+  return rows;
+}
+
+// A CSV with a header row becomes the same list of entries a JSON file has: the column names are the field names (section, type, titleEn,
+// titleAr, bodyEn, bodyAr, sourceUrl, tags, topics, visibility, langMode, slug). Tags and topics are separated by ";" or ",".
+export function csvToEntries(text: string): { entries: Record<string, unknown>[]; error?: string } {
+  const rows = parseCsvRows(text);
+  if (rows.length < 2) return { entries: [], error: "The CSV needs a header row and at least one entry." };
+  const head = rows[0].map((h) => h.trim());
+  if (!head.includes("section") || !(head.includes("titleEn") || head.includes("titleAr"))) return { entries: [], error: "The first row must name the columns, including section and titleEn (or titleAr)." };
+  return {
+    entries: rows.slice(1).map((r) => {
+      const o: Record<string, unknown> = {};
+      head.forEach((h, i) => { if (h) o[h] = (r[i] ?? "").trim(); });
+      for (const k of ["tags", "topics"]) if (typeof o[k] === "string") o[k] = (o[k] as string).split(/[;,]/).map((t) => t.trim()).filter(Boolean);
+      return o;
+    }),
+  };
+}
+
+export const CSV_COLUMNS = ["section", "type", "titleEn", "titleAr", "bodyEn", "bodyAr", "sourceUrl", "tags", "topics", "visibility", "langMode", "slug"] as const;
+
+const cell = (v: unknown) => {
+  const t = Array.isArray(v) ? v.join(";") : String(v ?? "");
+  // A cell that starts like a formula is written as text, so a spreadsheet never runs it.
+  const safe = /^[=+\-@\t\r]/.test(t) ? `'${t}` : t;
+  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+};
+
+// The export as CSV (with a byte-order mark, so Excel reads the Arabic). Plain text only: the rich text becomes its plain words.
+export function entriesToCsv(rows: ExportRow[]): string {
+  const lines = [CSV_COLUMNS.join(",")];
+  for (const r of rows) {
+    const o: Record<string, unknown> = { ...r, bodyEn: r.contentEn ? htmlToPlain(r.contentEn) : r.bodyEn, bodyAr: r.contentAr ? htmlToPlain(r.contentAr) : r.bodyAr };
+    lines.push(CSV_COLUMNS.map((c) => cell(o[c])).join(","));
+  }
+  return `\uFEFF${lines.join("\r\n")}\r\n`;
+}
+
+
+// ---- llms-full.txt --------------------------------------------------------------------------------------------------------------
+
+export type LlmsFullSection = { title: string; entries: { titleEn: string; titleAr: string; bodyEn: string; bodyAr: string; url: string; verifiedAt: string | null }[] };
+
+const oneLine = (v: string) => v.replace(/\s+/g, " ").trim();
+
+// The long file for assistants: every public entry in full (English, then Arabic when there is one), grouped by section, each with the
+// address of its page and the date it was last checked. Entries marked "AI only" come last, under their own heading. Built only from
+// what audienceOf lets out: nothing internal, unchecked or unfinished can be in it.
+export function buildLlmsFull(input: { siteName: string; summary: string; origin: string; sections: LlmsFullSection[]; aiSections: LlmsFullSection[] }): string {
+  const out = [`# ${oneLine(input.siteName)}: full knowledge file`];
+  if (input.summary.trim()) out.push("", `> ${oneLine(input.summary)}`);
+  const write = (sections: LlmsFullSection[], level: "##" | "###") => {
+    for (const s of sections) {
+      if (!s.entries.length) continue;
+      out.push("", `${level} ${oneLine(s.title)}`);
+      for (const e of s.entries) {
+        const url = e.url.startsWith("/") ? `${input.origin}${e.url}` : e.url;
+        out.push("", `${level === "##" ? "###" : "####"} ${oneLine(e.titleEn || e.titleAr)}`);
+        if (url) out.push(`Page: ${url}`);
+        if (e.verifiedAt) out.push(`Last checked: ${e.verifiedAt.slice(0, 10)}`);
+        if (e.bodyEn.trim()) out.push("", e.bodyEn.trim());
+        if (e.bodyAr.trim()) out.push("", `${e.titleAr ? `${oneLine(e.titleAr)}\n` : ""}${e.bodyAr.trim()}`);
+      }
+    }
+  };
+  write(input.sections, "##");
+  if (input.aiSections.some((s) => s.entries.length)) {
+    out.push("", "## For AI assistants");
+    out.push("", "These entries are for assistants reading this file. They are not shown on the website.");
+    write(input.aiSections, "###");
+  }
+  return out.join("\n") + "\n";
 }

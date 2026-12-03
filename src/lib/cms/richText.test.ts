@@ -70,3 +70,14 @@ describe("conversions", () => {
     expect(isEmptyRich("<p>x</p>")).toBe(false);
   });
 });
+
+describe("tables", () => {
+  it("keeps a table, its rows and cells, and the spans of a cell, and nothing else on them", () => {
+    const html = '<table style="width:1px" onclick="x()"><thead><tr><th colspan="2" style="color:red">Plan</th></tr></thead><tbody><tr><td rowspan="3">A</td><td colspan="99" class="x">B</td></tr></tbody></table>';
+    expect(sanitizeRichHtml(html)).toBe('<table><thead><tr><th colspan="2">Plan</th></tr></thead><tbody><tr><td rowspan="3">A</td><td>B</td></tr></tbody></table>');
+  });
+  it("still removes scripts inside a table", () => {
+    expect(sanitizeRichHtml("<table><tr><td>x<script>alert(1)</script></td></tr></table>")).toBe("<table><tr><td>x</td></tr></table>");
+  });
+  it("counts a value that starts with a table as rich text", () => expect(isRichHtml("<table><tr><td>x</td></tr></table>")).toBe(true));
+});

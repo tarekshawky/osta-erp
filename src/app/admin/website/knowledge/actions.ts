@@ -7,6 +7,8 @@ import type { Permission } from "@/lib/permissions";
 import { LIMITS, entryProblems, saveProblem, textChanged, type EntryInput } from "@/lib/knowledge/knowledge";
 import { SEED_SECTIONS } from "@/lib/knowledge/seed";
 import { PAGE_KEY } from "@/lib/knowledge/publicView";
+import { loadKnowledgeCenter } from "@/lib/knowledge/data";
+import { saveTechnicalFile } from "@/app/admin/website/technical-actions";
 
 export type KnowledgeResult = { ok: boolean; error?: string; id?: string };
 const fail = (error: string): KnowledgeResult => ({ ok: false, error });
@@ -156,5 +158,18 @@ export async function deleteSection(id: string): Promise<KnowledgeResult> {
   if (section._count.entries) return fail("Delete or move its entries first.");
   await prisma.knowledgeSection.delete({ where: { id } });
   await writeAudit(g.admin, "knowledge.section.delete", "KnowledgeSection", id, { titleEn: section.titleEn }, null);
+  return done();
+}
+
+// Writes the llms.txt (short, with a link to each public entry) or llms-full.txt (every public entry in full, and the AI-only ones) that is built from
+// the knowledge base into the file the website serves, and switches it on. It replaces what was in that file, so it is always asked for by name.
+export async function publishGeneratedLlms(kind: "llms" | "llms-full"): Promise<KnowledgeResult> {
+  if (kind !== "llms" && kind !== "llms-full") return fail("Choose llms.txt or llms-full.txt.");
+  const g = await guardPermission("seo.edit");
+  if (!g.ok) return fail(g.error);
+  const data = await loadKnowledgeCenter();
+  const r = await saveTechnicalFile(kind, { enabled: true, content: kind === "llms" ? data.llmsText : data.llmsFullText });
+  if (!r.ok) return fail(r.error ?? "Could not save.");
+  await writeAudit(g.admin, "knowledge.llms.publish", "TechnicalFile", kind, null, { chars: (kind === "llms" ? data.llmsText : data.llmsFullText).length });
   return done();
 }

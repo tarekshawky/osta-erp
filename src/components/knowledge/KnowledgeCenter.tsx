@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, Copy, Link2, Plus, RefreshCw } from "lucide-react";
-import { loadStartingContent, setPublicPage, type KnowledgeResult } from "@/app/admin/website/knowledge/actions";
+import { loadStartingContent, publishGeneratedLlms, setPublicPage, type KnowledgeResult } from "@/app/admin/website/knowledge/actions";
 import type { KnowledgeCenterData } from "@/lib/knowledge/data";
 import type { PlatformData } from "@/lib/knowledge/platformData";
 import { KnowledgeBrowser } from "@/components/knowledge/KnowledgeBrowser";
@@ -65,19 +65,28 @@ export function KnowledgeCenter({ data, platform, picks, canPublish }: { data: K
       {message && <p role={message.ok ? "status" : "alert"} className={`mt-3 rounded-2xl px-4 py-3 text-sm ${message.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{message.text}</p>}
 
       {tab === "preview" ? (
-        <section className={`${CARD} mt-4 p-6`}>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 className="text-base font-bold text-[#10163a]">llms.txt from what is public now</h2>
-              <p className="mt-1 max-w-2xl text-sm text-[#6b7399]">Only lines read from other screens and checked entries are in it. Copying does not publish anything; to publish, paste it on Technical files. Paths that start with / point to {data.origin}.</p>
-            </div>
-            <div className="flex gap-2">
-              <button type="button" onClick={() => navigator.clipboard.writeText(data.llmsText).then(() => setCopied(true)).catch(() => setMessage({ ok: false, text: "Copying was blocked. Select the text and copy it." }))} className={SOFT}><Copy size={14} /> {copied ? "Copied" : "Copy"}</button>
-              <Link href="/admin/website/technical" className={SOFT}><Link2 size={14} /> Technical files</Link>
-            </div>
-          </div>
-          <pre dir="ltr" data-testid="llms-preview" className="mt-4 max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-2xl bg-[#10163a] p-5 text-xs leading-6 text-slate-100">{data.llmsText}</pre>
-        </section>
+        <div className="mt-4 flex flex-col gap-4">
+          {([
+            { kind: "llms" as const, title: "llms.txt from what is public now", text: data.llmsText, note: "A short guide: each public entry is a link to its own page, with the start of its text." },
+            { kind: "llms-full" as const, title: "llms-full.txt: everything, in full", text: data.llmsFullText, note: "Every public entry in full, in English and Arabic, with its page and the date it was last checked. Entries marked AI only are at the end, under their own heading." },
+          ]).map((f) => (
+            <section key={f.kind} className={`${CARD} p-6`}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-bold text-[#10163a]">{f.title}</h2>
+                  <p className="mt-1 max-w-2xl text-sm text-[#6b7399]">{f.note} Only lines read from other screens and checked entries are in it: nothing internal, unchecked or unfinished. Paths that start with / point to {data.origin}.</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => navigator.clipboard.writeText(f.text).then(() => setCopied(true)).catch(() => setMessage({ ok: false, text: "Copying was blocked. Select the text and copy it." }))} className={SOFT}><Copy size={14} /> {copied ? "Copied" : "Copy"}</button>
+                  <button type="button" disabled={pending} onClick={() => { if (window.confirm(`Replace the ${f.kind}.txt on your website with this text? What is there now is overwritten, so copy it first if you want to keep it.`)) run(() => publishGeneratedLlms(f.kind), `${f.kind}.txt now holds this text and is published.`); }} className={SOFT}>Use as {f.kind}.txt</button>
+                  <Link href="/admin/website/technical" className={SOFT}><Link2 size={14} /> Technical files</Link>
+                </div>
+              </div>
+              {message && <p role={message.ok ? "status" : "alert"} className={`mt-3 rounded-2xl px-4 py-3 text-sm ${message.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{message.text}</p>}
+              <pre dir="ltr" data-testid={`${f.kind}-preview`} className="mt-4 max-h-[50vh] overflow-auto whitespace-pre-wrap rounded-2xl bg-[#10163a] p-5 text-xs leading-6 text-slate-100">{f.text}</pre>
+            </section>
+          ))}
+        </div>
       ) : (
         <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_19rem]">
           <KnowledgeBrowser initial={platform} picks={picks} canPublish={canPublish} />

@@ -3,7 +3,7 @@
 // visual editor. Pure code (no DOM, no dependencies) so the admin forms, the server and the tests all share it.
 // This file is shared (copied) between the admin and the public site: keep the two identical.
 
-const BLOCK_TAG = /^\s*<(p|h[1-6]|ul|ol|blockquote|hr|div)[\s>/]/i;
+const BLOCK_TAG = /^\s*<(p|h[1-6]|ul|ol|blockquote|hr|div|table)[\s>/]/i;
 
 // True when the value was written by the visual editor (HTML) rather than as plain text with [link](url) markup.
 export const isRichHtml = (v: string | null | undefined): boolean => !!v && BLOCK_TAG.test(v);
@@ -29,7 +29,7 @@ const LINE_HEIGHT = /^(\d(\.\d{1,2})?)$/;
 const ALIGN = new Set(["start", "end", "left", "right", "center", "justify"]);
 
 const VOID_TAGS = new Set(["br", "hr", "img"]);
-const TAGS = new Set(["p", "br", "hr", "h2", "h3", "h4", "strong", "em", "u", "s", "ul", "ol", "li", "blockquote", "a", "span", "mark", "img"]);
+const TAGS = new Set(["p", "br", "hr", "h2", "h3", "h4", "strong", "em", "u", "s", "ul", "ol", "li", "blockquote", "a", "span", "mark", "img", "table", "thead", "tbody", "tr", "th", "td"]);
 // Tags that are renamed rather than dropped (the editor and pasted content use these).
 const RENAME: Record<string, string> = { b: "strong", i: "em", strike: "s", del: "s", h1: "h2", h5: "h4", h6: "h4", div: "p" };
 const STYLED = new Set(["p", "h2", "h3", "h4", "li", "blockquote", "span", "mark"]);
@@ -72,6 +72,9 @@ function openTag(tag: string, a: Record<string, string>): string {
     if (!SAFE_IMG.test(src) || /[\s\u0000-\u001f]/.test(src)) return "";
     out += ` src="${escAttr(src)}" alt="${escAttr((a.alt ?? "").slice(0, 500))}" loading="lazy"`;
     for (const k of ["width", "height"] as const) if (/^\d{1,4}$/.test(a[k] ?? "")) out += ` ${k}="${a[k]}"`;
+  } else if (tag === "th" || tag === "td") {
+    // A cell may span a few columns or rows; nothing else (no styles, no widths) is kept.
+    for (const k of ["colspan", "rowspan"] as const) if (/^\d{1,2}$/.test(a[k] ?? "") && Number(a[k]) > 1 && Number(a[k]) <= 20) out += ` ${k}="${Number(a[k])}"`;
   } else {
     if (STYLED.has(tag) && a.style) {
       const style = cleanStyle(a.style);
