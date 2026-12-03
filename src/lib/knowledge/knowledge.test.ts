@@ -55,7 +55,8 @@ describe("lines read from other screens", () => {
     expect(autoLines("packages", { ...data, packages: [pkg({ price: null, priceTextEn: "Custom quotation", maxAcUnits: null, services: 0 })] })[0].bodyEn).toBe("Custom quotation.");
   });
   it("lists contact details that are filled in, areas and profiles", () => {
-    expect(autoLines("contact", data).map((l) => l.titleEn)).toEqual(["Phone", "WhatsApp", "Email", "Offices"]);
+    expect(autoLines("contact", data).map((l) => l.titleEn)).toEqual(["Phone", "WhatsApp", "Offices"]);
+    expect(JSON.stringify(autoLines("contact", data))).not.toContain(settings.email);
     expect(autoLines("areas", data)[0].bodyAr).toContain("عجمان");
     expect(autoLines("profiles", data)[0]).toMatchObject({ titleEn: "X", sourceUrl: "https://x.com/ostaservices" });
     expect(autoLines("", data)).toEqual([]);

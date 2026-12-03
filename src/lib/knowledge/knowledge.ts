@@ -94,7 +94,8 @@ export function autoLines(source: string, data: SyncData): AutoLine[] {
     const rows: [string, string, string, string, string][] = [
       ["phone", "Phone", "الهاتف", s.phone, s.phone],
       ["whatsapp", "WhatsApp", "واتساب", s.whatsapp ? `+${s.whatsapp}` : "", s.whatsapp ? `+${s.whatsapp}` : ""],
-      ["email", "Email", "البريد الإلكتروني", s.email, s.email],
+      // The email is not listed: written out in the page it is read by address-collecting robots. Visitors reach it through the Contact page's
+      // "Show email" button; the phone and WhatsApp lines carry the same contact path.
       ["address", "Offices", "المكاتب", s.addressEn, s.addressAr],
       ["hours", "Working hours", "مواعيد العمل", s.hoursEn, s.hoursAr],
     ];
